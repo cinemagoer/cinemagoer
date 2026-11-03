@@ -36,7 +36,9 @@ The same help forms work with :command:`cinemagoer-cli`. Help exits with status
 ``--uri`` and ``--debug`` go before the command.
 
 ``-n`` must be a positive integer. Movie and person IDs can be supplied as
-digits or with their usual ``tt`` and ``nm`` prefixes.
+digits or with their usual ``tt`` and ``nm`` prefixes. The type argument
+accepts ``title`` as an alias for ``movie`` and ``name`` as an alias for
+``person``, in both ``search`` and ``get``.
 
 Filtering and sorting
 ---------------------

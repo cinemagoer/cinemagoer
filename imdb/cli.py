@@ -43,6 +43,7 @@ DEFAULT_ORDER = {
     'votes': 'desc',
 }
 _KIND_ALIASES = {kind.lower(): value for kind, value in KIND.items()}
+_ITEM_TYPE_ALIASES = {'title': 'movie', 'name': 'person'}
 
 
 class CLIError(Exception):
@@ -58,6 +59,11 @@ def positive_int(value):
     if value < 1:
         raise ArgumentTypeError('must be a positive integer')
     return value
+
+
+def normalize_item_type(value):
+    """Return the canonical item type for a type argument alias."""
+    return _ITEM_TYPE_ALIASES.get(value, value)
 
 
 def normalize_imdb_id(type_, value):
@@ -508,8 +514,11 @@ def make_parser(prog='cinemagoer'):
         'search', help='search for movies or people',
         description='Search by movie title or person name.',
     )
-    command_search_parser.add_argument('type', help='type of item to search for',
-                                                    choices=['movie', 'person'])
+    command_search_parser.add_argument(
+        'type', type=normalize_item_type,
+        help='type of item to search for (movie/title or person/name)',
+        choices=['movie', 'person'],
+    )
     command_search_parser.add_argument('key', help='title or name of item to search for')
     command_search_parser.add_argument(
         '-n', type=positive_int, metavar='COUNT',
@@ -584,11 +593,15 @@ def make_parser(prog='cinemagoer'):
         'get', help='retrieve a movie or person by IMDb id',
         description=(
             'Display a movie or person summary, IMDb id, and IMDb page URL. '
-            'Use digits, movie ids starting with tt, or person ids starting with nm.'
+            'Use digits, movie ids starting with tt, or person ids starting '
+            'with nm.'
         ),
     )
-    command_get_parser.add_argument('type', help='type of item to retrieve',
-                                                choices=['movie', 'person'])
+    command_get_parser.add_argument(
+        'type', type=normalize_item_type,
+        help='type of item to retrieve (movie/title or person/name)',
+        choices=['movie', 'person'],
+    )
     command_get_parser.add_argument(
         'key', help='IMDb id (digits or the appropriate tt/nm prefix)'
     )

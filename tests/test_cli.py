@@ -288,6 +288,10 @@ def test_get_command_closes_connection(monkeypatch, capsys):
         (('search', 'movie', 'Miss Jerry', '--first'), 'Title: Miss Jerry (1894)'),
         (('get', 'movie', 'tt0000009'), 'Title: Miss Jerry (1894)'),
         (('get', 'person', 'nm0000001'), 'Name: Astaire, Fred'),
+        (('search', 'title', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
+        (('search', 'name', 'Fred Astaire', '-n', '1'), 'Astaire'),
+        (('get', 'title', 'tt0000009'), 'Title: Miss Jerry (1894)'),
+        (('get', 'name', 'nm0000001'), 'Name: Astaire, Fred'),
     ],
 )
 def test_cli_search_and_get_subprocesses(arguments, expected):

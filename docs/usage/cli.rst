@@ -38,6 +38,81 @@ The same help forms work with :command:`cinemagoer-cli`. Help exits with status
 ``-n`` must be a positive integer. Movie and person IDs can be supplied as
 digits or with their usual ``tt`` and ``nm`` prefixes.
 
+Filtering and sorting
+---------------------
+
+Movie searches accept filters and sorting options. They are applied to the
+results returned by the search, before ``--first`` selects a result, so a
+command can reliably pick a popular or recent match::
+
+  cinemagoer --uri sqlite:///cinemagoer.db \
+      search movie "the uprising" --year 2026 --sort votes
+  cinemagoer --uri sqlite:///cinemagoer.db \
+      search movie "the matrix" --kind movie --min-votes 1000 --first
+  cinemagoer --uri sqlite:///cinemagoer.db \
+      search movie "love" --genre drama --max-rating 6 --sort votes
+  cinemagoer --uri sqlite:///cinemagoer.db \
+      search movie "miss jerry" --sort year --order desc -n 5
+
+The filters are:
+
+``--year YEAR``
+  Keep results whose start year is ``YEAR``. For a series with a
+  ``2008-2010`` range, the start year is ``2008``.
+
+``--year-window YEARS``
+  Widen ``--year`` by ``YEARS`` in both directions. The default is ``0``.
+
+``--kind KIND``
+  Keep one title kind, such as ``movie``, ``short``, or ``"tv series"``. Repeat
+  the option to accept several kinds.
+
+``--genre GENRE``
+  Keep results with ``GENRE`` in their genre list. Repeat the option to accept
+  several genres; a result matches when it has any of them.
+
+``--min-rating RATING``, ``--max-rating RATING``
+  Keep results rated at least or at most ``RATING`` (between ``0`` and
+  ``10``). Either bound can be used on its own.
+
+``--min-votes VOTES``, ``--max-votes VOTES``
+  Keep results with at least or at most ``VOTES`` votes. Either bound can be
+  used on its own.
+
+``--min-runtime MINUTES``, ``--max-runtime MINUTES``
+  Keep results whose runtime is within the given bounds. Either bound can be
+  used on its own. Results without a runtime are excluded when a runtime
+  filter is active.
+
+A minimum bound must not be greater than its matching maximum bound; the
+command reports an argument error otherwise.
+
+Start-year bounds are applied by the search query itself, so widening
+``--year`` does not lose titles that would fall outside the default relevance
+page. The remaining filters and sorting are applied to the results returned by
+that query. Combine them with a larger ``-n`` when the database has many
+similarly named titles and the wanted result may not be in the default 20
+candidates.
+
+The sort options are:
+
+``--sort {relevance,year,title,rating,votes}``
+  Select the sort key. The default is ``relevance``, which preserves the
+  search engine's similarity ranking.
+
+``--order {asc,desc}``
+  Select the sort direction. The default is ascending for ``year`` and
+  ``title``, and descending for ``relevance``, ``rating``, and ``votes``.
+  Ascending relevance is not meaningful and is rejected.
+
+Results without the sort key are placed last. Rating and vote sorts use the
+other value as a tie-breaker. Movie listings include ``rating`` and ``votes``
+columns when the database has rating data, so the sort order is visible.
+Since ``--first`` uses the sorted, filtered order, combining it with
+``--sort`` and the filters gives automation a deterministic selection.
+
+Filters and sorting apply only to movie searches.
+
 When an item is displayed on its own, either through ``search ... --first`` or
 ``get``, the command appends the IMDb id and the IMDb web page URL after the
 item summary, so the selected record can be identified without guessing::

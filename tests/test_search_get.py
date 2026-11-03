@@ -40,6 +40,8 @@ def test_search_and_get_movie(ia):
     assert movie.movieID == '0000009'
     assert movie['title'] == 'Miss Jerry'
     assert movie['year'] == '1894'
+    assert movie['rating'] == 5.2
+    assert movie['votes'] == 238
     assert movie.current_info == []
     assert ia.get_imdbID(movie) == '0000009'
     assert ia.get_imdbURL(movie).endswith('/title/tt0000009/')
@@ -56,6 +58,19 @@ def test_search_and_get_movie(ia):
         for person in fetched['cast']
     )
     assert fetched.current_info == ['main', 'plot']
+
+
+def test_search_aka_results_include_base_title_fields(ia):
+    movies = ia.search_movie('The Clown and His Dogs', results=5)
+
+    assert movies
+    movie = movies[0]
+    assert movie.movieID == '0000002'
+    assert movie['title'] == 'The Clown and His Dogs'
+    assert movie['kind'] == 'short'
+    assert movie['year'] == '1892'
+    assert movie['genres'] == ['animation', 'short']
+    assert movie['runtimes'] == [5]
 
 
 @pytest.mark.parametrize(

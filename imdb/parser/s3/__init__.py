@@ -403,7 +403,8 @@ class IMDbS3AccessSystem(IMDbBase):
     get_person_filmography = get_person_main
     get_person_biography = get_person_main
 
-    def _search_movie(self, title, results, _episodes=False, adult=None, title_types=None):
+    def _search_movie(self, title, results, _episodes=False, adult=None,
+                      title_types=None, year=None, year_window=0):
         title = title.strip()
         if not title:
             return []
@@ -413,11 +414,18 @@ class IMDbS3AccessSystem(IMDbBase):
 
         title_info = analyze_title(title)
         search_title = title_info.get('title', title).strip()
-        search_year = title_info.get('year')
+        if year is None:
+            search_year = title_info.get('year')
+            search_window = 0
+            fallback = True
+        else:
+            search_year = int(year)
+            search_window = max(0, int(year_window or 0))
+            fallback = False
         search_title_types = title_types
         candidate_limit = search_candidate_limit(results)
 
-        def _search(search_title, search_year=None):
+        def _search(search_title, search_year=None, year_window=0):
             t_soundex = title_soundex(search_title)
             exact_titles = tuple(dict.fromkeys((
                 search_title,
@@ -447,6 +455,7 @@ class IMDbS3AccessSystem(IMDbBase):
                 t_soundex,
                 search_title,
                 year=search_year,
+                year_window=year_window,
                 episodes=_episodes,
                 adult=adult,
                 title_types=normalized_types,
@@ -476,22 +485,53 @@ class IMDbS3AccessSystem(IMDbBase):
             title_rows += aka_rows
 
             ranked = scan_titles(title_rows, search_title)
+            if results:
+                ranked = ranked[:results]
+            missing_basics = [
+                movie_id for _, (movie_id, data) in ranked
+                if 'kind' not in data
+            ]
+            if missing_basics:
+                basics = self._adapter.get_titles(missing_basics)
+                for _, (movie_id, data) in ranked:
+                    basic = basics.get(movie_id)
+                    if not basic:
+                        continue
+                    for key, value in self._normalize_title_data(
+                            dict(basic)).items():
+                        data.setdefault(key, value)
+            ratings = self._adapter.get_ratings(
+                movie_id for _, (movie_id, _) in ranked
+            )
+            for _, (movie_id, data) in ranked:
+                rating_data = ratings.get(movie_id)
+                if rating_data:
+                    data.update(self._clean(
+                        self._rename(
+                            'title_ratings', dict(rating_data)
+                        ),
+                        ('movieID',),
+                    ))
             return [item[1] for item in ranked]
 
         if search_year is not None:
-            results = _search(search_title, search_year)
-            if results:
-                return results
+            found = _search(search_title, search_year, search_window)
+            if found or not fallback:
+                return found
         return _search(search_title)
 
     def _search_movie_advanced(self, title=None, adult=None, results=None, sort=None,
-                               sort_dir=None, title_types=None):
+                               sort_dir=None, title_types=None, year=None,
+                               year_window=0):
         if sort is not None or sort_dir is not None:
             raise IMDbError(
                 'sort and sort_dir are not supported by the s3 access system; '
                 'omit both arguments to use relevance ranking'
             )
-        return self._search_movie(title, results, adult=adult, title_types=title_types)
+        return self._search_movie(
+            title, results, adult=adult, title_types=title_types,
+            year=year, year_window=year_window,
+        )
 
     def _search_episode(self, title, results):
         return self._search_movie(title, results=results, _episodes=True)

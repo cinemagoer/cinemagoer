@@ -139,6 +139,9 @@ class SQLiteAdapter:
         rows = self._fetchall('PRAGMA table_info("%s")' % table)
         return {row['name'] for row in rows}
 
+    def table_exists(self, table):
+        return bool(self.column_names(table))
+
     def _column_is_indexed(self, table, column):
         indexes = self._fetchall('PRAGMA index_list("%s")' % table)
         for index in indexes:
@@ -161,6 +164,47 @@ class SQLiteAdapter:
             'SELECT * FROM "%s" WHERE "%s" = ?' % (table, column),
             (value,),
         )
+
+    def get_titles(self, movie_ids):
+        """Return title rows keyed by title id for the given movie ids."""
+        ids = sorted({
+            int(movie_id) for movie_id in movie_ids
+            if movie_id is not None
+        })
+        if not ids or not self.table_exists('title_basics'):
+            return {}
+        titles = {}
+        for start in range(0, len(ids), 900):
+            chunk = ids[start:start + 900]
+            placeholders = ', '.join('?' for _ in chunk)
+            rows = self._fetchall(
+                'SELECT * FROM title_basics WHERE tconst IN (%s)'
+                % placeholders,
+                chunk,
+            )
+            titles.update((row['tconst'], row) for row in rows)
+        return titles
+
+    def get_ratings(self, movie_ids):
+        """Return rating rows keyed by title id for the given movie ids."""
+        ids = sorted({
+            int(movie_id) for movie_id in movie_ids
+            if movie_id is not None
+        })
+        if not ids or not self.table_exists('title_ratings'):
+            return {}
+        ratings = {}
+        # Stay below SQLite's default limit on bound variables.
+        for start in range(0, len(ids), 900):
+            chunk = ids[start:start + 900]
+            placeholders = ', '.join('?' for _ in chunk)
+            rows = self._fetchall(
+                'SELECT * FROM title_ratings WHERE tconst IN (%s)'
+                % placeholders,
+                chunk,
+            )
+            ratings.update((row['tconst'], row) for row in rows)
+        return ratings
 
     def episode_rows(self, parent_id):
         title_columns = [
@@ -209,8 +253,8 @@ class SQLiteAdapter:
         )
         return exact_rows + fuzzy_rows
 
-    def search_titles(self, soundex, search_title, year=None, episodes=False,
-                      adult=None, title_types=None,
+    def search_titles(self, soundex, search_title, year=None, year_window=0,
+                      episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
                       exact_titles=()):
         columns = self.column_names('title_basics')
@@ -236,8 +280,16 @@ class SQLiteAdapter:
         filter_conditions = []
         filter_parameters = []
         if year is not None:
-            filter_conditions.append('tb.startYear = ?')
-            filter_parameters.append(year)
+            if year_window:
+                filter_conditions.append(
+                    'tb.startYear BETWEEN ? AND ?'
+                )
+                filter_parameters.extend((
+                    year - year_window, year + year_window,
+                ))
+            else:
+                filter_conditions.append('tb.startYear = ?')
+                filter_parameters.append(year)
         if episodes and kind_column is not None:
             filter_conditions.append('tb."%s" IN (?, ?)' % kind_column)
             filter_parameters.extend(('episode', 'tvEpisode'))

@@ -20,11 +20,13 @@ Method descriptions:
   when searching for just the title of the episode, *without* the title
   of the TV series.
 
-``search_movie_advanced(title=None, adult=None, results=None, sort=None, sort_dir=None, title_types=None)``
-  Adds adult and title-type filters. ``adult=True`` selects adult titles,
-  ``adult=False`` selects non-adult titles, and ``adult=None`` uses the
+``search_movie_advanced(title=None, adult=None, results=None, sort=None, sort_dir=None, title_types=None, year=None, year_window=0)``
+  Adds adult, title-type, and start-year filters. ``adult=True`` selects adult
+  titles, ``adult=False`` selects non-adult titles, and ``adult=None`` uses the
   instance's ``adultSearch`` policy. ``title_types`` accepts raw IMDb dataset
-  values such as ``tvSeries`` and public values such as ``tv series``. Custom
+  values such as ``tvSeries`` and public values such as ``tv series``. ``year``
+  restricts results to that start year, and ``year_window`` widens the range in
+  both directions; the bounds are applied by the database query. Custom
   sorting is not supported by the S3 backend; passing ``sort`` or ``sort_dir``
   raises :class:`imdb.IMDbError`.
 

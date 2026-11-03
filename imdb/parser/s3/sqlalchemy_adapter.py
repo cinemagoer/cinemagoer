@@ -118,6 +118,12 @@ class SQLAlchemyAdapter:
     def column_names(self, table):
         return set(self._table(table).c.keys())
 
+    def table_exists(self, table):
+        try:
+            return sqlalchemy.inspect(self.engine).has_table(table)
+        except sqlalchemy.exc.SQLAlchemyError as exc:
+            raise self._database_error('inspect', exc) from exc
+
     def _column_is_indexed(self, table, column):
         return any(
             indexed_column.name == column
@@ -140,6 +146,38 @@ class SQLAlchemyAdapter:
                 self._column(table_obj, column) == value
             )
         )
+
+    def get_titles(self, movie_ids):
+        """Return title rows keyed by title id for the given movie ids."""
+        ids = sorted({
+            int(movie_id) for movie_id in movie_ids
+            if movie_id is not None
+        })
+        if not ids or not self.table_exists('title_basics'):
+            return {}
+        table = self._table('title_basics')
+        rows = self._fetchall(
+            sqlalchemy.select(table).where(
+                self._column(table, 'tconst').in_(ids)
+            )
+        )
+        return {row['tconst']: row for row in rows}
+
+    def get_ratings(self, movie_ids):
+        """Return rating rows keyed by title id for the given movie ids."""
+        ids = sorted({
+            int(movie_id) for movie_id in movie_ids
+            if movie_id is not None
+        })
+        if not ids or not self.table_exists('title_ratings'):
+            return {}
+        table = self._table('title_ratings')
+        rows = self._fetchall(
+            sqlalchemy.select(table).where(
+                self._column(table, 'tconst').in_(ids)
+            )
+        )
+        return {row['tconst']: row for row in rows}
 
     def episode_rows(self, parent_id):
         te = self._table('title_episode')
@@ -178,8 +216,8 @@ class SQLAlchemyAdapter:
         )
         return exact_rows + fuzzy_rows
 
-    def search_titles(self, soundex, search_title, year=None, episodes=False,
-                      adult=None, title_types=None,
+    def search_titles(self, soundex, search_title, year=None, year_window=0,
+                      episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
                       exact_titles=()):
         tb = self._table('title_basics')
@@ -193,7 +231,13 @@ class SQLAlchemyAdapter:
             conditions = [title_soundex == soundex]
         filters = []
         if year is not None:
-            filters.append(self._column(tb, 'startYear') == year)
+            year_column = self._column(tb, 'startYear')
+            if year_window:
+                filters.append(year_column.between(
+                    year - year_window, year + year_window,
+                ))
+            else:
+                filters.append(year_column == year)
         kind_column = tb.c.get('titleType')
         if kind_column is None:
             kind_column = tb.c.get('kind')

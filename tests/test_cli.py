@@ -1,12 +1,22 @@
 import pytest
 
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
-from imdb.cli import CLIError, get_item, list_results, search_item
+from imdb.cli import (
+    CLIError,
+    filter_results,
+    get_item,
+    list_results,
+    search_item,
+    sort_results,
+)
+from imdb.parser.s3.utils import title_soundex
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PARTIAL_DB = Path(__file__).with_name('partial.db').resolve()
@@ -59,6 +69,157 @@ def test_list_results_aligns_variable_width_ids(capsys):
     assert out[4].startswith('  3  9056407 ')
 
 
+def _movie(year=None, rating=None, votes=None, kind='movie', title='Title',
+           genres=None, runtimes=None):
+    data = {
+        'year': year,
+        'rating': rating,
+        'votes': votes,
+        'kind': kind,
+        'title': title,
+    }
+    if genres is not None:
+        data['genres'] = genres
+    if runtimes is not None:
+        data['runtimes'] = runtimes
+    return data
+
+
+def _filter_args(**overrides):
+    values = {
+        'year': None,
+        'year_window': 0,
+        'kind': None,
+        'genre': None,
+        'min_rating': None,
+        'max_rating': None,
+        'min_votes': None,
+        'max_votes': None,
+        'min_runtime': None,
+        'max_runtime': None,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_filter_results_matches_start_year_with_window():
+    items = [
+        _movie(year='1999'),
+        _movie(year='2008-2010'),
+        _movie(year='2026'),
+    ]
+
+    in_window = filter_results(
+        items, 'movie', _filter_args(year=2009, year_window=1)
+    )
+    exact = filter_results(items, 'movie', _filter_args(year=2010))
+
+    assert in_window == [items[1]]
+    assert exact == []
+
+
+def test_filter_results_combines_kind_rating_and_votes():
+    items = [
+        _movie(year='2000', rating=8.1, votes=5000),
+        _movie(year='2000', rating=8.1, votes=5000, kind='short'),
+        _movie(year='2000', rating=6.0, votes=5000),
+        _movie(year='2000', rating=8.1, votes=50),
+    ]
+
+    filtered = filter_results(
+        items, 'movie', _filter_args(
+            kind=['movie'], min_rating=7.0, min_votes=1000
+        )
+    )
+
+    assert filtered == [items[0]]
+
+
+def test_filter_results_applies_rating_and_vote_bounds():
+    items = [
+        _movie(rating=4.9, votes=50),
+        _movie(rating=5.0, votes=100),
+        _movie(rating=7.5, votes=5000),
+        _movie(rating=9.0, votes=20000),
+    ]
+
+    filtered = filter_results(
+        items, 'movie', _filter_args(
+            min_rating=5.0, max_rating=8.0,
+            min_votes=100, max_votes=10000,
+        )
+    )
+
+    assert filtered == [items[1], items[2]]
+
+
+def test_filter_results_applies_genre_and_runtime_bounds():
+    items = [
+        _movie(genres=['Drama'], runtimes=[95]),
+        _movie(genres=['horror'], runtimes=[30]),
+        _movie(genres=['drama', 'romance'], runtimes=[120]),
+        _movie(genres=None, runtimes=None),
+    ]
+
+    filtered = filter_results(
+        items, 'movie', _filter_args(
+            genre=['Drama'], min_runtime=60, max_runtime=100,
+        )
+    )
+
+    assert filtered == [items[0]]
+
+
+def test_filter_results_accepts_raw_and_public_kind_names():
+    items = [_movie(kind='tv series')]
+
+    assert filter_results(
+        items, 'movie', _filter_args(kind=['tvSeries'])
+    ) == items
+    assert filter_results(
+        items, 'movie', _filter_args(kind=['TV SERIES'])
+    ) == items
+
+
+def test_sort_results_orders_by_votes_and_keeps_missing_last():
+    items = [
+        _movie(votes=100, rating=5.0, title='B'),
+        _movie(votes=None, rating=None, title='A'),
+        _movie(votes=500, rating=6.0, title='C'),
+    ]
+
+    ordered = sort_results(
+        items, 'movie', SimpleNamespace(sort='votes', order=None)
+    )
+
+    assert ordered == [items[2], items[0], items[1]]
+
+
+def test_sort_results_orders_by_year_and_title():
+    items = [
+        _movie(year='2001', title='Beta'),
+        _movie(year='1999', title='alpha'),
+        _movie(year=None, title='Gamma'),
+    ]
+
+    by_year = sort_results(
+        items, 'movie', SimpleNamespace(sort='year', order=None)
+    )
+    by_title = sort_results(
+        items, 'movie', SimpleNamespace(sort='title', order='desc')
+    )
+
+    assert by_year == [items[1], items[0], items[2]]
+    assert by_title == [items[2], items[0], items[1]]
+
+
+def test_sort_results_rejects_ascending_relevance():
+    with pytest.raises(CLIError, match='relevance'):
+        sort_results(
+            [], 'movie', SimpleNamespace(sort='relevance', order='asc')
+        )
+
+
 class _FakeConnection:
     def __init__(self, error=None):
         self.closed = False
@@ -68,7 +229,7 @@ class _FakeConnection:
             'person_main': 'https://www.imdb.com/name/nm%s/',
         }
 
-    def search_movie(self, _key):
+    def search_movie(self, _key, results=None):
         if self.error is not None:
             raise self.error
         return []
@@ -141,8 +302,169 @@ def test_cli_search_uses_canonical_public_id():
     result = run_cli('search', 'movie', 'Miss Jerry', '-n', '1')
 
     assert result.returncode == 0
-    assert '  1 0000009 Miss Jerry (1894)' in result.stdout
+    assert '  1 0000009    5.2   238 Miss Jerry (1894)' in result.stdout
     assert result.stderr == ''
+
+
+def test_cli_search_can_filter_by_year_and_kind():
+    result = run_cli(
+        'search', 'movie', 'Miss Jerry',
+        '--year', '1894', '--kind', 'movie', '-n', '1',
+    )
+
+    assert result.returncode == 0
+    assert 'Miss Jerry (1894)' in result.stdout
+    assert result.stderr == ''
+
+
+def test_cli_search_filter_without_matches_is_concise_failure():
+    result = run_cli(
+        'search', 'movie', 'Miss Jerry', '--year', '1895'
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == ''
+    assert 'matching the filters' in result.stderr
+    assert 'Traceback' not in result.stderr
+
+
+def test_cli_search_can_filter_by_rating_and_votes():
+    result = run_cli(
+        'search', 'movie', 'Miss Jerry',
+        '--min-rating', '5.0', '--max-rating', '6.0',
+        '--min-votes', '100', '--max-votes', '1000', '-n', '1',
+    )
+
+    assert result.returncode == 0
+    assert '0000009' in result.stdout
+    assert result.stderr == ''
+
+
+def test_cli_search_can_filter_by_genre_and_runtime():
+    result = run_cli(
+        'search', 'movie', 'Miss Jerry',
+        '--genre', 'romance', '--min-runtime', '40',
+        '--max-runtime', '50', '-n', '1',
+    )
+
+    assert result.returncode == 0
+    assert '0000009' in result.stdout
+    assert result.stderr == ''
+
+
+def test_cli_year_window_queries_all_years_in_range(tmp_path):
+    database = tmp_path / 'year-window.db'
+    soundex = title_soundex('The Matrix')
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.executescript(
+            '''
+            CREATE TABLE title_basics (
+                tconst INTEGER,
+                titleType TEXT,
+                primaryTitle TEXT,
+                originalTitle TEXT,
+                isAdult INTEGER,
+                startYear INTEGER,
+                endYear INTEGER,
+                runtimeMinutes INTEGER,
+                genres TEXT,
+                t_soundex TEXT
+            );
+            CREATE TABLE title_akas (
+                titleId INTEGER,
+                ordering INTEGER,
+                title TEXT,
+                t_soundex TEXT
+            );
+            CREATE TABLE title_ratings (
+                tconst INTEGER,
+                averageRating REAL,
+                numVotes INTEGER
+            );
+            '''
+        )
+        rows = [
+            (index, 'movie', 'The Matrix', 'The Matrix', 0, year,
+             None, 100, 'Sci-Fi', soundex)
+            for index, year in enumerate(range(2001, 2031), start=1)
+        ]
+        rows.extend(
+            (index, 'movie', 'The Matrix', 'The Matrix', 0, year,
+             None, 100, 'Sci-Fi', soundex)
+            for index, year in enumerate((1998, 1999, 2000), start=1001)
+        )
+        connection.executemany(
+            'INSERT INTO title_basics VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            rows,
+        )
+        connection.executemany(
+            'INSERT INTO title_ratings VALUES (?, ?, ?)',
+            [(row[0], 7.0, 1000) for row in rows],
+        )
+
+    windowed = run_cli(
+        'search', 'movie', 'the matrix',
+        '--year', '1999', '--year-window', '1', '-n', '5',
+        uri=database,
+    )
+    exact = run_cli(
+        'search', 'movie', 'the matrix', '--year', '1999', '-n', '5',
+        uri=database,
+    )
+
+    assert windowed.returncode == 0
+    for year in ('1998', '1999', '2000'):
+        assert 'The Matrix (%s)' % year in windowed.stdout
+    assert '(2001)' not in windowed.stdout
+    assert windowed.stderr == ''
+
+    assert exact.returncode == 0
+    assert exact.stdout.count('The Matrix (1999)') == 1
+    assert '(1998)' not in exact.stdout
+    assert exact.stderr == ''
+
+
+@pytest.mark.parametrize(
+    'arguments',
+    [
+        ('--max-rating', '5.0'),
+        ('--max-votes', '100'),
+        ('--min-runtime', '50'),
+        ('--genre', 'documentary'),
+    ],
+)
+def test_cli_search_maximum_filters_without_matches(arguments):
+    result = run_cli('search', 'movie', 'Miss Jerry', *arguments)
+
+    assert result.returncode == 1
+    assert result.stdout == ''
+    assert 'matching the filters' in result.stderr
+    assert 'Traceback' not in result.stderr
+
+
+@pytest.mark.parametrize(
+    'arguments',
+    [
+        ('search', 'person', 'Fred Astaire', '--sort', 'votes'),
+        ('search', 'person', 'Fred Astaire', '--kind', 'person'),
+        ('search', 'movie', 'Miss Jerry', '--year-window', '1'),
+        ('search', 'movie', 'Miss Jerry', '--sort', 'relevance',
+         '--order', 'asc'),
+        ('search', 'movie', 'Miss Jerry',
+         '--min-rating', '8', '--max-rating', '5'),
+        ('search', 'movie', 'Miss Jerry',
+         '--min-votes', '10', '--max-votes', '5'),
+        ('search', 'movie', 'Miss Jerry',
+         '--min-runtime', '100', '--max-runtime', '50'),
+    ],
+)
+def test_cli_rejects_invalid_filter_combinations(arguments):
+    result = run_cli(*arguments)
+
+    assert result.returncode == 2
+    assert result.stdout == ''
+    assert result.stderr.startswith('usage: cinemagoer')
+    assert 'Traceback' not in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -274,7 +596,7 @@ from imdb import IMDbError
 
 
 class Connection:
-    def search_movie(self, key):
+    def search_movie(self, key, results=None):
         raise IMDbError('forced search failure')
 
     def close(self):

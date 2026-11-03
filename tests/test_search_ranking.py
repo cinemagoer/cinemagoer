@@ -96,6 +96,54 @@ def test_title_query_year_is_respected_in_search(tmp_path):
     assert movies[0]['year'] == '2016'
 
 
+@pytest.mark.parametrize('scheme', ['sqlite', 'sqlite+pysqlite'])
+def test_advanced_search_year_window_filters_in_query(tmp_path, scheme):
+    if scheme == 'sqlite+pysqlite':
+        pytest.importorskip('sqlalchemy')
+    database = tmp_path / 'year-window.db'
+    matrix_soundex = title_soundex('The Matrix')
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.executescript(
+            '''
+            CREATE TABLE title_basics (
+                tconst INTEGER,
+                primaryTitle TEXT,
+                titleType TEXT,
+                startYear INTEGER,
+                t_soundex TEXT
+            );
+            CREATE TABLE title_akas (
+                titleId INTEGER,
+                title TEXT,
+                t_soundex TEXT
+            );
+            '''
+        )
+        connection.executemany(
+            'INSERT INTO title_basics VALUES (?, ?, ?, ?, ?)',
+            [
+                (199801, 'The Matrix', 'movie', 1998, matrix_soundex),
+                (199901, 'The Matrix', 'movie', 1999, matrix_soundex),
+                (199902, 'The Matrix', 'movie', 1999, matrix_soundex),
+                (200001, 'The Matrix', 'movie', 2000, matrix_soundex),
+                (200101, 'The Matrix', 'movie', 2001, matrix_soundex),
+            ],
+        )
+
+    with Cinemagoer('s3', uri=f'{scheme}:///{database}') as ia:
+        exact = ia.search_movie_advanced(
+            'The Matrix', year=1999, results=10
+        )
+        windowed = ia.search_movie_advanced(
+            'The Matrix', year=1999, year_window=1, results=10
+        )
+
+    assert [movie['year'] for movie in exact] == ['1999', '1999']
+    assert sorted(movie['year'] for movie in windowed) == [
+        '1998', '1999', '1999', '2000',
+    ]
+
+
 def _search_options_database(path):
     shared_soundex = title_soundex('Shared Title')
     series_soundex = title_soundex('Example Series')

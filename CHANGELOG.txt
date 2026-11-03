@@ -20,9 +20,23 @@
     while accepting integer, digit-string, and ``tt``/``nm``-prefixed inputs
   - bound soundex candidate pools before Python search ranking, prioritize
     exact title, AKA, and name variants, and lazily reflect SQLAlchemy tables
+  - include rating and vote values on movie search results, and fill missing
+    kind, year, genres, and runtime fields on AKA-derived results, so callers
+    can filter and sort without fetching each title
+  - support explicit start-year and year-window bounds in advanced title
+    searches as bounded SQL filters
 
   [general]
 
+  - add ``--year``, ``--year-window``, ``--kind``, ``--genre``,
+    ``--min-rating``, ``--max-rating``, ``--min-votes``, ``--max-votes``,
+    ``--min-runtime``, and ``--max-runtime`` filters plus ``--sort`` and
+    ``--order`` options to ``cinemagoer search movie``, applying them before
+    ``--first`` selects a result
+  - apply start-year and year-window filters in the search query so widening a
+    window does not drop matches outside the default relevance page
+  - show rating and vote columns in CLI movie listings so the selected sort
+    key is visible
   - expand CLI help with database setup guidance and examples, and add
     ``help``, ``help COMMAND``, and ``COMMAND help`` alongside ``--help``
     and ``-h``

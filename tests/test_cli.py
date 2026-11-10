@@ -85,7 +85,7 @@ class _FakeConnection:
         return []
 
     def get_movie(self, _key):
-        return SimpleNamespace(movieID=9, summary=lambda: 'Movie summary')
+        return SimpleNamespace(movieID=9, summary=lambda canonical=False: 'Movie summary')
 
     def close(self):
         self.closed = True
@@ -139,11 +139,20 @@ def test_get_command_closes_connection(monkeypatch, capsys):
         (('get', 'movie', 'tt0000009'), 'Title: Miss Jerry (1894)'),
         (('get', 'movie', 'tt0389564'), 'Title: The 4400 (2004-2007)'),
         (('get', 'movie', 'tt0502803'), 'Title: The 4400: Pilot: Part 2 (2004)'),
-        (('get', 'person', 'nm0000001'), 'Name: Astaire, Fred'),
+        (('get', 'person', 'nm0000001'), 'Name: Fred Astaire'),
+        (('get', 'person', 'nm0000001', '--canonical'), 'Name: Astaire, Fred'),
+        (('search', 'person', 'Fred Astaire', '--canonical'), ' 0000001 Astaire, Fred'),
+        (('search', 'person', 'Fred Astaire'), ' 0000001 Fred Astaire'),
+        (('get', 'movie', 'tt0389564', '--canonical'), 'Title: 4400, The (2004-2007)'),
+        (('get', 'movie', 'tt0502803', '--canonical'), 'Title: 4400, The: Pilot: Part 2 (2004)'),
+        (('get', 'movie', 'tt0133093', '--canonical'), 'Cast: Reeves, Keanu (Neo); Fishburne, Laurence (Morpheus);'),
+        (('get', 'movie', 'tt0133093'), 'Cast: Keanu Reeves (Neo), Laurence Fishburne (Morpheus),'),
+        (('search', 'movie', 'The Matrix', '-n', '1', '--canonical'), 'movie Matrix, The (1999)'),
+        (('search', 'movie', 'The Matrix', '--first', '--canonical'), 'Title: Matrix, The (1999)'),
         (('search', 'title', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
         (('search', 'name', 'Fred Astaire', '-n', '1'), 'Astaire'),
         (('get', 'title', 'tt0000009'), 'Title: Miss Jerry (1894)'),
-        (('get', 'name', 'nm0000001'), 'Name: Astaire, Fred'),
+        (('get', 'name', 'nm0000001'), 'Name: Fred Astaire'),
         (('search', 'short', 'Carmencita', '-n', '1'), 'short Carmencita'),
         (('search', 'MOVIE', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
         (('get', 'tvshow', 'tt0000009'), 'Title: Miss Jerry (1894)'),
@@ -719,3 +728,28 @@ def test_cli_listing_names_the_alternative_title_that_matched():
     assert result.stdout.splitlines()[2].endswith(
         'short Le clown et ses chiens (1892) [aka The Clown and His Dogs]'
     )
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'expected'),
+    [
+        (('get', 'movie', 'tt0389564'),
+         {'canonical title': '4400, The', 'long imdb canonical title': '4400, The (2004-2007)'}),
+        (('get', 'person', 'nm0000206'),
+         {'canonical name': 'Reeves, Keanu', 'long imdb canonical name': 'Reeves, Keanu'}),
+    ],
+)
+def test_cli_json_canonical_adds_keys_and_keeps_plain_ones(arguments, expected):
+    plain = json.loads(run_cli(*arguments, '--format', 'json').stdout)
+    canonical = json.loads(run_cli(*arguments, '--format', 'json', '--canonical').stdout)
+
+    assert not set(expected) & set(plain)
+    assert canonical == {**plain, **expected}
+
+
+def test_cli_json_canonical_search_results():
+    result = run_cli('search', 'movie', 'The Matrix', '-n', '1', '--format', 'json', '--canonical')
+
+    document = json.loads(result.stdout)
+    assert document['results'][0]['title'] == 'The Matrix'
+    assert document['results'][0]['canonical title'] == 'Matrix, The'

@@ -215,8 +215,9 @@ def _matched_aka(item):
     return aka
 
 
-def list_results(items, type_, n=None):
+def list_results(items, type_, n=None, canonical=False):
     field = 'title' if type_ == 'movie' else 'name'
+    label_key = 'long imdb %s%s' % ('canonical ' if canonical else '', field)
     items = items[:n]
     show_ratings = type_ == 'movie' and any(
         _item_value(item, 'rating') is not None or
@@ -274,7 +275,7 @@ def list_results(items, type_, n=None):
             )
         if show_kind:
             row.append(kinds[i].ljust(kind_width))
-        label = item['long imdb ' + field]
+        label = item[label_key]
         aka = _matched_aka(item) if show_kind else None
         if aka:
             label += ' [aka %s]' % aka
@@ -282,18 +283,27 @@ def list_results(items, type_, n=None):
         print(' '.join(row))
 
 
-def print_item(item, type_, urls):
+def print_item(item, type_, urls, canonical=False):
     """Print an item's summary followed by its IMDb id and web page."""
     imdb_id = getattr(item, type_ + 'ID')
-    summary = item.summary()
+    summary = item.summary(canonical=canonical)
     print(summary, end='' if summary.endswith('\n') else '\n')
     print('IMDb ID: %s%s' % (ID_PREFIX[type_], imdb_id))
     print('IMDb page: %s' % (urls[type_ + '_main'] % imdb_id))
 
 
-def item_document(item, type_, urls):
-    """Return an item as JSON-ready data, with its IMDb page URL."""
+def item_document(item, type_, urls, canonical=False):
+    """Return an item as JSON-ready data, with its IMDb page URL.
+
+    The plain title or name is always there; *canonical* adds the canonical
+    forms under their own keys."""
     document = toDict(item)
+    if canonical:
+        field = 'title' if type_ == 'movie' else 'name'
+        for key in ('canonical ' + field, 'long imdb canonical ' + field):
+            value = _item_value(item, key)
+            if value:
+                document[key] = value
     document['url'] = urls[type_ + '_main'] % getattr(item, type_ + 'ID')
     return document
 
@@ -344,6 +354,7 @@ def search_item(args):
             items = connection.search_person(args.key, results=count)
 
         as_json = getattr(args, 'format', 'text') == 'json'
+        canonical = getattr(args, 'canonical', False)
         first = getattr(args, 'first', False)
         if not items:
             if as_json and not first:
@@ -363,20 +374,21 @@ def search_item(args):
         if first:
             connection.update(items[0])
             if as_json:
-                print_json(item_document(items[0], type_, connection.urls))
+                print_json(item_document(
+                    items[0], type_, connection.urls, canonical))
             else:
-                print_item(items[0], type_, connection.urls)
+                print_item(items[0], type_, connection.urls, canonical)
         elif as_json:
             print_json({
                 'type': type_,
                 'query': args.key,
                 'results': [
-                    item_document(item, type_, connection.urls)
+                    item_document(item, type_, connection.urls, canonical)
                     for item in items[:count]
                 ],
             })
         else:
-            list_results(items, type_=type_, n=count)
+            list_results(items, type_=type_, n=count, canonical=canonical)
     finally:
         connection.close()
 
@@ -394,10 +406,12 @@ def get_item(args):
             raise CLIError(
                 '%s with IMDb id %r was not found' % (type_, args.key)
             )
+        canonical = getattr(args, 'canonical', False)
         if getattr(args, 'format', 'text') == 'json':
-            print_json(item_document(item, type_, connection.urls))
+            print_json(item_document(
+                item, type_, connection.urls, canonical))
         else:
-            print_item(item, type_, connection.urls)
+            print_item(item, type_, connection.urls, canonical)
     finally:
         connection.close()
 
@@ -407,6 +421,12 @@ def add_format_option(command_parser):
         '--format', choices=OUTPUT_FORMATS, default='text',
         help='output format (default: text); json prints one JSON document '
              'on standard output',
+    )
+    command_parser.add_argument(
+        '--canonical', action='store_true',
+        help='show canonical titles and names ("Matrix, The", '
+             '"Reeves, Keanu"); with --format json, add them as '
+             '"canonical title" or "canonical name" keys',
     )
 
 

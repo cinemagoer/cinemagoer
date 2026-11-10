@@ -159,6 +159,21 @@ item summary, so the selected record can be identified without guessing::
   IMDb ID: tt0000009
   IMDb page: https://www.imdb.com/title/tt0000009/
 
+Titles and names are printed in their plain form (``The Matrix``,
+``Keanu Reeves``). ``search`` and ``get`` accept ``--canonical`` to print the
+canonical form instead (``Matrix, The``, ``Reeves, Keanu``), in listings and in
+summaries::
+
+  $ cinemagoer --uri sqlite:///cinemagoer.db get person nm0000206 --canonical
+  Person
+  =====
+  Name: Reeves, Keanu
+  ...
+
+With ``--format json`` the plain ``title`` or ``name`` is always present, and
+``--canonical`` adds ``canonical title`` and ``long imdb canonical title``, or
+``canonical name`` and ``long imdb canonical name``, to each item.
+
 A title found through one of its alternative titles is listed under its own
 name, followed by the alternative title that matched the query::
 
@@ -172,7 +187,7 @@ listings also have a ``kind`` column (``movie``, ``tv series``, ``episode``,
   $ cinemagoer --uri sqlite:///cinemagoer.db search movie "Miss Jerry" -n 1
     # IMDb id rating votes kind  title
   === ======= ====== ===== ===== =====
-    1 0000009    5.2   238 movie Miss Jerry (1894)
+    1 0000009    5.3   240 movie Miss Jerry (1894)
 
 JSON output
 -----------

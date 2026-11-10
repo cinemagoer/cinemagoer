@@ -286,11 +286,19 @@ class Person(_Container):
         """Simply print the short name."""
         return self.get('name', '')
 
-    def summary(self):
-        """Return a string with a pretty-printed summary for the person."""
+    def summary(self, canonical=False):
+        """Return a string with a pretty-printed summary for the person.
+
+        The name and the titles are in their plain form ("Keanu Reeves",
+        "The Matrix"); with *canonical* they are in the canonical one
+        ("Reeves, Keanu", "Matrix, The")."""
         if not self:
             return ''
-        s = 'Person\n=====\nName: %s\n' % self.get('long imdb canonical name', '')
+        name_key = 'long imdb canonical name' if canonical \
+            else 'long imdb name'
+        title_key = 'long imdb canonical title' if canonical \
+            else 'long imdb title'
+        s = 'Person\n=====\nName: %s\n' % self.get(name_key, '')
         bdate = self.get('birth date')
         if bdate:
             s += 'Birth date: %s' % bdate
@@ -310,10 +318,10 @@ class Person(_Container):
             s += 'Biography: %s\n' % bio[0]
         director = self.get('director')
         if director:
-            d_list = [x.get('long imdb title', '') for x in director[:3]]
+            d_list = [x.get(title_key, '') for x in director[:3]]
             s += 'Last movies directed: %s.\n' % '; '.join(d_list)
         act = self.get('actor') or self.get('actress')
         if act:
-            a_list = [x.get('long imdb title', '') for x in act[:5]]
+            a_list = [x.get(title_key, '') for x in act[:5]]
             s += 'Last movies acted: %s.\n' % '; '.join(a_list)
         return s

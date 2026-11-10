@@ -45,8 +45,12 @@
   - find titles that have no soundex, such as "The 4400" or "$", whatever
     the capitalization of the query, and fix a crash when searching for a
     title that is only an article ("El", "Les")
-  - print the plain title in movie summaries, as in search listings:
-    ``The 4400 (2004-2007)`` instead of ``4400, The (2004-2007)``
+  - print plain titles and names in movie and person summaries, as in
+    search listings: ``The 4400 (2004-2007)`` and ``Keanu Reeves`` instead
+    of ``4400, The (2004-2007)`` and ``Reeves, Keanu``; ``summary()``
+    accepts ``canonical=True`` for the previous form
+  - add ``--canonical`` to the ``search`` and ``get`` commands to show
+    canonical titles and names
   - show a title without a year as ``Title (????)`` instead of
     ``Title (None)``, and omit ``genres`` for titles that have none instead
     of returning a list with an empty string

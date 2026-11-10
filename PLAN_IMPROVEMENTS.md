@@ -102,8 +102,9 @@ New observations, not yet planned:
 - `s3-reduce --episodes N` keeps the first N episodes in file (id) order, not
   in season order: the fixture has 10 episodes of "The 4400" spread over
   seasons 1 and 2.
-- `Person.summary()` still prints the canonical name (`Astaire, Fred`);
-  `Movie.summary()` was switched to the plain title on 2026-11-10.
+- Done on 2026-11-10: `Movie.summary()` and `Person.summary()` print plain
+  titles and names; `summary(canonical=True)` and the CLI option
+  `--canonical` (on `search` and `get`) give the canonical forms.
 - Correction to 4.6: `docs/devel/test.rst` is current; the "older Makefile/tox
   setups" remark in `CLAUDE.md` is what is stale.
 

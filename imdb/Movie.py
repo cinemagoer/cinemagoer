@@ -295,21 +295,29 @@ class Movie(_Container):
         """Simply print the short title."""
         return self.get('title', '')
 
-    def summary(self):
-        """Return a string with a pretty-printed summary for the movie."""
+    def summary(self, canonical=False):
+        """Return a string with a pretty-printed summary for the movie.
+
+        The title and the names are in their plain form ("The Matrix",
+        "Keanu Reeves"); with *canonical* they are in the canonical one
+        ("Matrix, The", "Reeves, Keanu")."""
         if not self:
             return ''
+        name_key = 'canonical name' if canonical else 'name'
+        title_key = 'long imdb canonical title' if canonical \
+            else 'long imdb title'
 
-        def _nameAndRole(personList, joiner=', '):
+        # Canonical names contain a comma themselves.
+        def _nameAndRole(personList, joiner='; ' if canonical else ', '):
             """Build a pretty string with name and role."""
             nl = []
             for person in personList:
-                n = person.get('name', '')
+                n = person.get(name_key, '')
                 if person.currentRole:
                     n += ' (%s)' % person.currentRole
                 nl.append(n)
             return joiner.join(nl)
-        s = 'Movie\n=====\nTitle: %s\n' % self.get('long imdb title', '')
+        s = 'Movie\n=====\nTitle: %s\n' % self.get(title_key, '')
         kind = self.get('kind')
         if kind:
             s += 'Kind: %s.\n' % kind

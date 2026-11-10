@@ -18,6 +18,7 @@ from imdb.helpers import (
 )
 from imdb.Movie import Movie
 from imdb.Person import Person
+from imdb.utils import analyze_title, build_title
 
 PARTIAL_DB = Path(__file__).with_name('partial.db').resolve()
 
@@ -188,3 +189,51 @@ def test_character_and_company_remain_usable_compatibility_containers():
     assert company['production company'] == [movie]
     assert company['long imdb name'] == 'Example Studio'
     assert movie in company
+
+
+@pytest.mark.parametrize(
+    ('kind', 'plain', 'ptdf'),
+    [
+        ('movie', 'X (1999)', 'X (1999)'),
+        ('tv series', 'X (1999)', '"X" (1999)'),
+        ('tv mini series', 'X (1999)', '"X" (1999) (mini)'),
+        ('tv movie', 'X (1999)', 'X (1999) (TV)'),
+        ('video movie', 'X (1999)', 'X (1999) (V)'),
+        ('video game', 'X (1999)', 'X (1999) (VG)'),
+    ],
+)
+def test_build_title_only_decorates_the_plain_text_data_file_format(
+        kind, plain, ptdf):
+    data = {'title': 'X', 'kind': kind, 'year': '1999'}
+
+    assert build_title(data) == plain
+    assert build_title(data, ptdf=True) == ptdf
+
+
+def test_build_title_separates_series_and_episode_without_quotes():
+    episode = {
+        'title': 'Ep', 'kind': 'episode', 'year': '2001',
+        'season': 2, 'episode': 5,
+        'episode of': {'title': 'X', 'kind': 'tv series', 'year': '1999'},
+    }
+
+    assert build_title(episode) == 'X: Ep (2001)'
+    assert build_title(episode, ptdf=True) == '"X" (1999) {Ep (#2.5)}'
+
+
+def test_analyze_title_still_accepts_quoted_series_input():
+    assert analyze_title('"X" (1999)') == {
+        'title': 'X', 'year': 1999, 'kind': 'tv series',
+    }
+    episode = analyze_title('"X" Ep (2001)')
+    assert episode['kind'] == 'episode'
+    assert episode['episode of'] == {'title': 'X', 'kind': 'tv series'}
+
+
+def test_same_title_comparison_still_distinguishes_kinds():
+    series = Movie(data={'title': 'X', 'kind': 'tv series', 'year': '1999'})
+    movie = Movie(data={'title': 'X', 'kind': 'movie', 'year': '1999'})
+
+    assert series['long imdb title'] == movie['long imdb title']
+    assert not series.isSameTitle(movie)
+    assert series.isSameTitle(Movie(data=dict(series.data)))

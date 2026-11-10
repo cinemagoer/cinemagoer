@@ -32,6 +32,13 @@
 
   [general]
 
+  - stop decorating long titles: TV series are no longer quoted, episodes are
+    written as ``The Series: An Episode (2005)``, and the ``(TV)``, ``(V)``,
+    ``(mini)``, and ``(VG)`` suffixes are gone; use the ``kind`` key to tell
+    kinds apart. ``build_title(..., ptdf=True)`` keeps the historical format
+    and ``analyze_title`` still parses it (#576)
+  - show a ``kind`` column in CLI movie listings and a ``Kind`` line in movie
+    summaries (#576)
   - add ``--year``, ``--year-window``, ``--kind``, ``--genre``,
     ``--min-rating``, ``--max-rating``, ``--min-votes``, ``--max-votes``,
     ``--min-runtime``, and ``--max-runtime`` filters plus ``--sort`` and

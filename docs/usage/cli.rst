@@ -123,11 +123,20 @@ item summary, so the selected record can be identified without guessing::
   Movie
   =====
   Title: Miss Jerry (1894)
+  Kind: movie.
   ...
   IMDb ID: tt0000009
   IMDb page: https://www.imdb.com/title/tt0000009/
 
-The plain ``search`` listing already shows the IMDb id for every result.
+The plain ``search`` listing already shows the IMDb id for every result. Movie
+listings also have a ``kind`` column (``movie``, ``tv series``, ``episode``,
+...), because titles are printed without decorations: a series is listed as
+``The 4400 (2004-2007)``, not as ``"The 4400" (2004)``::
+
+  $ cinemagoer --uri sqlite:///cinemagoer.db search movie "Miss Jerry" -n 1
+    # IMDb id rating votes kind  title
+  === ======= ====== ===== ===== =====
+    1 0000009    5.2   238 movie Miss Jerry (1894)
 
 Exit status
 -----------

@@ -232,8 +232,10 @@ class Movie(_Container):
         # XXX: obsolete?
         if not isinstance(other, self.__class__):
             return False
+        # The decorated format keeps titles of different kinds distinct.
         if 'title' in self.data and 'title' in other.data and \
-                build_title(self.data, canonical=False) == build_title(other.data, canonical=False):
+                build_title(self.data, canonical=False, _legacy=True) == \
+                build_title(other.data, canonical=False, _legacy=True):
             return True
         if self.accessSystem == other.accessSystem and \
                 self.movieID is not None and self.movieID == other.movieID:
@@ -308,6 +310,9 @@ class Movie(_Container):
                 nl.append(n)
             return joiner.join(nl)
         s = 'Movie\n=====\nTitle: %s\n' % self.get('long imdb canonical title', '')
+        kind = self.get('kind')
+        if kind:
+            s += 'Kind: %s.\n' % kind
         genres = self.get('genres')
         if genres:
             s += 'Genres: %s.\n' % ', '.join(genres)

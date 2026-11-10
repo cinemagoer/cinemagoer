@@ -306,7 +306,8 @@ def test_cli_search_uses_canonical_public_id():
     result = run_cli('search', 'movie', 'Miss Jerry', '-n', '1')
 
     assert result.returncode == 0
-    assert '  1 0000009    5.2   238 Miss Jerry (1894)' in result.stdout
+    assert '  # IMDb id rating votes kind  title' in result.stdout
+    assert '  1 0000009    5.2   238 movie Miss Jerry (1894)' in result.stdout
     assert result.stderr == ''
 
 
@@ -691,3 +692,31 @@ def test_cli_help_as_key_is_not_a_help_request(monkeypatch, command):
     assert main(['cinemagoer', command, 'movie', 'help']) == 0
     assert len(calls) == 1
     assert calls[0].key == 'help'
+
+
+def test_cli_listing_shows_kind_and_plain_series_titles(dataset_db):
+    uri = dataset_db(title_basics=[
+        {'tconst': 1, 'primaryTitle': 'Kindred', 'titleType': 'tv series',
+         'startYear': 2004, 'endYear': 2006},
+        {'tconst': 2, 'primaryTitle': 'Kindred', 'titleType': 'tvMovie',
+         'startYear': 2002},
+        {'tconst': 3, 'primaryTitle': 'Kindred', 'titleType': None,
+         'startYear': 2001},
+    ])
+
+    result = run_cli('search', 'movie', 'Kindred', uri=uri)
+
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == [
+        '  # IMDb id kind      title',
+        '=== ======= ========= =====',
+        '  1 0000002 tv movie  Kindred (2002)',
+        '  2 0000001 tv series Kindred (2004-2006)',
+        '  3 0000003 -         Kindred (2001)',
+    ]
+
+    result = run_cli('get', 'movie', 'tt1', uri=uri)
+
+    assert result.stdout.splitlines()[2:4] == [
+        'Title: Kindred (2004-2006)', 'Kind: tv series.',
+    ]

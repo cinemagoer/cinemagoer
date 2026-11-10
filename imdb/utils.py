@@ -470,7 +470,8 @@ def _convertTime(title, fromPTDFtoWEB=True):
 
 
 def build_title(title_dict, canonical=None, canonicalSeries=None,
-                canonicalEpisode=None, ptdf=False, lang=None, _doYear=True, appendKind=True):
+                canonicalEpisode=None, ptdf=False, lang=None, _doYear=True,
+                appendKind=True, _legacy=False):
     """Given a dictionary that represents a "long" IMDb title,
     return a string.
 
@@ -480,8 +481,18 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
 
     lang can be used to specify the language of the title.
 
-    If ptdf is true, the plain text data files format is used.
+    The default format is plain: ``The Series (2004)`` for any kind of title
+    and ``The Series: An Episode (2005)`` for an episode; the kind is not
+    encoded in the string, use the ``kind`` key instead.
+
+    If ptdf is true, the plain text data files format is used, with its
+    historical decorations: TV series are quoted, episodes are written as
+    ``"The Series" (2004) {An Episode (#2.5)}`` and, unless appendKind is
+    false, a ``(TV)``, ``(V)``, ``(mini)`` or ``(VG)`` suffix marks the kind.
     """
+    # _legacy selects the pre-2026 display format ('"The Series" (2004)');
+    # it only exists to keep title comparisons kind-sensitive.
+    decorated = ptdf or _legacy
     if canonical is not None:
         canonicalSeries = canonical
     pre_title = ''
@@ -498,7 +509,8 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
             if 'series year' in title_dict:
                 episode_of['year'] = title_dict['series year']
         pre_title = build_title(episode_of, canonical=canonicalSeries,
-                                ptdf=False, _doYear=doYear)
+                                ptdf=False, _doYear=doYear,
+                                _legacy=decorated)
         ep_dict = {'title': title_dict.get('title', ''),
                    'imdbIndex': title_dict.get('imdbIndex')}
         ep_title = ep_dict['title']
@@ -528,6 +540,8 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
                     episode_title += '.%s' % episode
                 episode_title += ')'
             episode_title = '{%s}' % episode_title
+        if not decorated and pre_title:
+            return '%s: %s' % (pre_title, episode_title)
         return '%s %s' % (pre_title, episode_title)
     title = title_dict.get('title', '')
     imdbIndex = title_dict.get('imdbIndex', '')
@@ -540,7 +554,7 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
             title = normalizeTitle(title, lang=lang)
     if pre_title:
         title = '%s %s' % (pre_title, title)
-    if kind in ('tv series', 'tv mini series'):
+    if decorated and kind in ('tv series', 'tv mini series'):
         title = '"%s"' % title
     if _doYear:
         year = str(title_dict.get('year')) or '????'
@@ -554,7 +568,7 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
             if imdbIndex and (canonical is None or canonical):
                 title += '/%s' % imdbIndex
             title += ')'
-    if appendKind and kind:
+    if decorated and appendKind and kind:
         if kind == 'tv movie':
             title += ' (TV)'
         elif kind == 'video movie':

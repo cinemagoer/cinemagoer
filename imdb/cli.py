@@ -337,12 +337,21 @@ def list_results(items, type_, n=None):
         ]
     ) if show_ratings else 0
 
+    show_kind = type_ == 'movie'
+    kinds = [
+        str(_item_value(item, 'kind') or '-') for item in items
+    ] if show_kind else []
+    kind_width = max([len('kind')] + [len(kind) for kind in kinds])
+
     header = ['  #', 'IMDb id'.ljust(imdb_id_width)]
     rule = ['===', '=' * imdb_id_width]
     if show_ratings:
         header.extend(('rating'.rjust(rating_width),
                        'votes'.rjust(votes_width)))
         rule.extend(('=' * rating_width, '=' * votes_width))
+    if show_kind:
+        header.append('kind'.ljust(kind_width))
+        rule.append('=' * kind_width)
     header.append(field)
     rule.append('=' * len(field))
     print(' '.join(header))
@@ -360,6 +369,8 @@ def list_results(items, type_, n=None):
                 _format_votes(_item_value(item, 'votes'))
                 .rjust(votes_width)
             )
+        if show_kind:
+            row.append(kinds[i].ljust(kind_width))
         row.append(item['long imdb ' + field])
         print(' '.join(row))
 

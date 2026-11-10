@@ -11,6 +11,7 @@ import gzip
 import json
 import logging
 import os
+import shutil
 import tempfile
 
 from imdb._exceptions import IMDbDataAccessError, IMDbError
@@ -305,7 +306,15 @@ def table_definition(filename, headers):
 
 
 class SQLiteImporter:
-    """Native sqlite3 dataset importer."""
+    """Native sqlite3 dataset importer.
+
+    The dataset is imported into a temporary file next to the destination,
+    which replaces the destination atomically when the import commits.  The
+    existing database therefore stays complete and readable for the whole
+    import, and a failed or interrupted import leaves it untouched.  The
+    destination file is replaced as a whole: anything else stored in it is
+    not carried over.
+    """
 
     _TYPES = {
         'boolean': 'INTEGER',
@@ -314,6 +323,7 @@ class SQLiteImporter:
         'string': 'TEXT',
         None: 'TEXT',
     }
+    BUILD_SUFFIX = '.importing'
 
     def __init__(self, database):
         try:
@@ -324,10 +334,18 @@ class SQLiteImporter:
             ) from exc
         self._sqlite3 = sqlite3
         self.database = database
+        self.build_database = database + self.BUILD_SUFFIX
         self._progress = None
+        self.connection = None
         try:
-            self.connection = sqlite3.connect(database)
-        except sqlite3.Error as exc:
+            # A leftover build file belongs to an import that never finished.
+            self._remove_build_database()
+            self.connection = sqlite3.connect(self.build_database)
+            # The build file is disposable until it replaces the
+            # destination, so durability is not needed while filling it.
+            self.connection.execute('PRAGMA synchronous = OFF')
+            self.connection.execute('PRAGMA journal_mode = MEMORY')
+        except (OSError, sqlite3.Error) as exc:
             raise IMDbDataAccessError(
                 'unable to open SQLite database %r: %s' % (database, exc)
             ) from exc
@@ -337,6 +355,18 @@ class SQLiteImporter:
             'unable to %s SQLite database %r: %s'
             % (operation, self.database, exc)
         )
+
+    def _remove_build_database(self):
+        for suffix in ('', '-journal', '-wal', '-shm'):
+            try:
+                os.remove(self.build_database + suffix)
+            except FileNotFoundError:
+                pass
+
+    def _close_connection(self):
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
 
     def check_connection(self):
         try:
@@ -351,19 +381,27 @@ class SQLiteImporter:
             raise self._database_error('begin a transaction in', exc) from exc
 
     def commit(self):
+        """Finish the build file and put it in place of the destination."""
         try:
             self.connection.commit()
-        except self._sqlite3.Error as exc:
+            self._close_connection()
+            if os.path.exists(self.database):
+                shutil.copymode(self.database, self.build_database)
+            os.replace(self.build_database, self.database)
+        except (OSError, self._sqlite3.Error) as exc:
             raise self._database_error('commit', exc) from exc
 
     def rollback(self):
+        """Discard the build file; the destination was never modified."""
         try:
-            self.connection.rollback()
-        except self._sqlite3.Error as exc:
+            self._close_connection()
+            self._remove_build_database()
+        except (OSError, self._sqlite3.Error) as exc:
             raise self._database_error('roll back', exc) from exc
 
     def close(self):
-        self.connection.close()
+        self._close_connection()
+        self._remove_build_database()
 
     def import_file(self, filename):
         try:
@@ -382,9 +420,6 @@ class SQLiteImporter:
                 placeholders = ', '.join('?' for _ in column_names)
                 insert = 'INSERT INTO "%s" (%s) VALUES (%s)' % (
                     table_name, quoted_columns, placeholders
-                )
-                self.connection.execute(
-                    'DROP TABLE IF EXISTS "%s"' % table_name
                 )
                 self.connection.execute(
                     'CREATE TABLE "%s" (%s)' % (table_name, definitions)

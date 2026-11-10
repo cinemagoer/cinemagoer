@@ -132,8 +132,9 @@ repeated calls are safe.
 
 .. note::
 
-   Running the script again will drop the current tables and import
-   the data again.
+   Running the script again imports the data again and replaces the
+   current database: a SQLite file is replaced as a whole, and on other
+   databases the Cinemagoer tables are dropped and rebuilt.
 
    Databases imported before the cast-character fix have lost those names from
    ``title.principals.tsv.gz``. Back up the database, then run the import again
@@ -163,8 +164,23 @@ table imports and the database transaction commits; each removed path is
 logged. A failed import leaves all source archives in place and records a
 ``failed`` manifest.
 
-SQLite and databases such as PostgreSQL that support transactional DDL can
-roll back the complete multi-table import. Some databases, including MySQL and
+A SQLite import never modifies the destination file in place. The data is
+loaded into a temporary ``<database>.importing`` file in the same directory,
+which atomically replaces the destination when the import commits. An existing
+database therefore stays complete and usable by running applications during
+the whole import, and a failed or interrupted import leaves it exactly as it
+was; a leftover ``.importing`` file from a killed process is removed by the
+next import. Three consequences follow:
+
+* the directory needs free space for the old and the new database together;
+* the destination file is replaced as a whole, so tables that were added to
+  it by other means are not carried over; and
+* a process that keeps a connection open across the switch continues to read
+  the old data. Cinemagoer's own SQLite adapter opens a connection per query,
+  so it sees the new database at once.
+
+Databases such as PostgreSQL that support transactional DDL roll back the
+complete multi-table import. Some databases, including MySQL and
 MariaDB configurations, implicitly commit DDL statements. For those systems,
 import into a new empty staging database, verify its completed manifest and
 queries, then switch the application URI to the staged database. Keep the old

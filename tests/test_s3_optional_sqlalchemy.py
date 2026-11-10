@@ -1010,3 +1010,100 @@ def test_sqlalchemy_sqlite_adapter_parity_when_installed():
         ]
         assert native.get_movie('9')['title'] == \
             sqlalchemy_access.get_movie('9')['title']
+
+
+def _old_database(path):
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute(
+            'CREATE TABLE name_basics (nconst INTEGER, primaryName TEXT)'
+        )
+        connection.execute(
+            "INSERT INTO name_basics VALUES (99, 'Original Person')"
+        )
+        connection.execute('CREATE TABLE unrelated (value TEXT)')
+
+
+def _names(path):
+    with closing(sqlite3.connect(path)) as connection:
+        return connection.execute(
+            'SELECT primaryName FROM name_basics'
+        ).fetchall()
+
+
+def test_sqlite_import_replaces_the_database_file_atomically(
+        tmp_path, monkeypatch):
+    datasets = tmp_path / 'datasets'
+    datasets.mkdir()
+    _write_complete_dataset(datasets)
+    database = tmp_path / 'existing.db'
+    _old_database(database)
+    build_file = tmp_path / ('existing.db' + SQLiteImporter.BUILD_SUFFIX)
+    # A build file left by a killed import must not end up in the result.
+    build_file.write_bytes(b'stale')
+    seen_during_import = []
+    original_import_file = SQLiteImporter.import_file
+
+    def observing_import_file(importer, filename):
+        count = original_import_file(importer, filename)
+        # The destination stays complete and readable while tables load.
+        seen_during_import.append(_names(database))
+        assert build_file.exists()
+        return count
+
+    monkeypatch.setattr(SQLiteImporter, 'import_file', observing_import_file)
+
+    manifest = import_dir(str(datasets), f'sqlite:///{database}')
+
+    assert manifest['status'] == 'completed'
+    assert seen_during_import == [[('Original Person',)]] * len(DATASET_HEADERS)
+    assert not build_file.exists()
+    assert _names(database) != [('Original Person',)]
+    with closing(sqlite3.connect(database)) as connection:
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )}
+    # The file is replaced as a whole, including tables that were not ours.
+    assert tables == {
+        name.removesuffix('.tsv.gz').replace('.', '_')
+        for name in DATASET_HEADERS
+    }
+
+
+def test_failed_sqlite_import_leaves_no_build_file(tmp_path, monkeypatch):
+    datasets = tmp_path / 'datasets'
+    datasets.mkdir()
+    _write_complete_dataset(datasets)
+    database = tmp_path / 'existing.db'
+    _old_database(database)
+    before = database.read_bytes()
+
+    def fail(_importer, _filename):
+        raise RuntimeError('injected failure')
+
+    monkeypatch.setattr(SQLiteImporter, 'import_file', fail)
+
+    with pytest.raises(RuntimeError, match='injected failure'):
+        import_dir(str(datasets), f'sqlite:///{database}')
+
+    assert database.read_bytes() == before
+    assert [path.name for path in tmp_path.glob('existing.db*')] == [
+        'existing.db'
+    ]
+
+
+def test_failed_sqlite_import_does_not_create_a_new_database(
+        tmp_path, monkeypatch):
+    datasets = tmp_path / 'datasets'
+    datasets.mkdir()
+    _write_complete_dataset(datasets)
+    monkeypatch.setattr(
+        SQLiteImporter, 'import_file',
+        lambda _importer, _filename: (_ for _ in ()).throw(
+            RuntimeError('injected failure')
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match='injected failure'):
+        import_dir(str(datasets), f'sqlite:///{tmp_path / "new.db"}')
+
+    assert list(tmp_path.glob('new.db*')) == []

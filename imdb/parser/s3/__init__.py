@@ -43,8 +43,12 @@ from .utils import (
     kind_spellings,
     name_soundexes,
     normalize_kind,
+    normalize_title_filters,
+    normalize_title_sort,
     scan_names,
     scan_titles,
+    sort_titles,
+    title_matches,
     title_soundex,
 )
 
@@ -179,6 +183,18 @@ class IMDbS3AccessSystem(IMDbBase):
         self._clean(data, ('startYear', 'endYear', 'movieID', 't_soundex'))
         return data
 
+    def _aka_data(self, row):
+        """Return the public form of a title_akas row."""
+        data = self._rename('title_akas', dict(row))
+        self._clean(data, ('t_soundex', 'movieID'))
+        for key in list(data):
+            if not data[key]:
+                del data[key]
+        for key in 'types', 'attributes':
+            if key in data:
+                data[key] = split_array(data[key])
+        return data
+
     def _base_title_info(self, movieID, movies_cache=None, persons_cache=None):
         if movies_cache is None:
             movies_cache = {}
@@ -296,20 +312,7 @@ class IMDbS3AccessSystem(IMDbBase):
         data.update(tr_data)
 
         akas = self._adapter.get_rows('title_akas', 'titleId', movieID)
-        akas_list = []
-        for aka in akas:
-            ta_data = self._rename('title_akas', aka) or {}
-            for key in list(ta_data.keys()):
-                if not ta_data[key]:
-                    del ta_data[key]
-            for key in 't_soundex', 'movieID':
-                if key in ta_data:
-                    del ta_data[key]
-            for key in 'types', 'attributes':
-                if key not in ta_data:
-                    continue
-                ta_data[key] = split_array(ta_data[key])
-            akas_list.append(ta_data)
+        akas_list = [self._aka_data(aka) for aka in akas]
         if akas_list:
             data['akas'] = akas_list
 
@@ -408,7 +411,8 @@ class IMDbS3AccessSystem(IMDbBase):
     get_person_biography = get_person_main
 
     def _search_movie(self, title, results, _episodes=False, adult=None,
-                      title_types=None, year=None, year_window=0):
+                      title_types=None, year=None, year_window=0,
+                      filters=None):
         title = title.strip()
         if not title:
             return []
@@ -416,6 +420,7 @@ class IMDbS3AccessSystem(IMDbBase):
         if adult is None and not self._adult_search:
             adult = False
 
+        filters = normalize_title_filters(filters)
         title_info = analyze_title(title)
         search_title = title_info.get('title', title).strip()
         if year is None:
@@ -460,6 +465,7 @@ class IMDbS3AccessSystem(IMDbBase):
                 title_types=normalized_types,
                 candidate_limit=candidate_limit,
                 exact_titles=exact_titles,
+                filters=filters,
             )
             title_rows = [
                 (
@@ -471,17 +477,16 @@ class IMDbS3AccessSystem(IMDbBase):
                 for row in title_rows
             ]
 
-            # Also search the AKAs
-            aka_rows = [
-                (
-                    row['titleId'],
-                    self._clean(
-                        self._rename('title_akas', dict(row)), ('t_soundex',)
-                    ),
-                )
-                for row in aka_rows
-            ]
-            title_rows += aka_rows
+            # Also search the AKAs: they are ranked on the alternative title
+            # that matched, then reported under the title's own name.
+            aka_matches = {}
+            for row in aka_rows:
+                aka = self._aka_data(row)
+                if not aka.get('title'):
+                    continue
+                data = {'title': aka['title']}
+                aka_matches[id(data)] = aka
+                title_rows.append((row['titleId'], data))
 
             # Rank on complete data: AKA rows carry no kind or year, and
             # votes break ties between equally similar titles.
@@ -495,8 +500,11 @@ class IMDbS3AccessSystem(IMDbBase):
                     basic = basics.get(movie_id)
                     if not basic or 'kind' in data:
                         continue
-                    for key, value in self._normalize_title_data(
-                            basic).items():
+                    basic = self._normalize_title_data(basic)
+                    if id(data) in aka_matches:
+                        aka_matches[id(data)]['_primary title'] = \
+                            basic.pop('title', None)
+                    for key, value in basic.items():
                         data.setdefault(key, value)
             ratings = self._adapter.get_ratings(
                 {movie_id for movie_id, _ in title_rows}
@@ -511,12 +519,24 @@ class IMDbS3AccessSystem(IMDbBase):
                         ('movieID',),
                     ))
 
+            if filters:
+                # The SQL filters only narrow the candidate pool; this
+                # check on the public data decides.
+                title_rows = [
+                    row for row in title_rows
+                    if title_matches(row[1], filters)
+                ]
             ranked = scan_titles(title_rows, search_title)
             if results:
                 ranked = ranked[:results]
             for _, (movie_id, data) in ranked:
-                # Storage details of AKA rows are not public data.
-                self._clean(data, ('movieID', 't_soundex'))
+                aka = aka_matches.get(id(data))
+                if aka is None:
+                    continue
+                primary_title = aka.pop('_primary title', None)
+                if primary_title:
+                    data['title'] = primary_title
+                data['akas'] = [aka]
             return [item[1] for item in ranked]
 
         if search_year is not None:
@@ -527,16 +547,13 @@ class IMDbS3AccessSystem(IMDbBase):
 
     def _search_movie_advanced(self, title=None, adult=None, results=None, sort=None,
                                sort_dir=None, title_types=None, year=None,
-                               year_window=0):
-        if sort is not None or sort_dir is not None:
-            raise IMDbError(
-                'sort and sort_dir are not supported by the s3 access system; '
-                'omit both arguments to use relevance ranking'
-            )
-        return self._search_movie(
+                               year_window=0, **filters):
+        normalize_title_sort(sort, sort_dir)
+        found = self._search_movie(
             title, results, adult=adult, title_types=title_types,
-            year=year, year_window=year_window,
+            year=year, year_window=year_window, filters=filters,
         )
+        return sort_titles(found, sort, sort_dir)
 
     def _search_episode(self, title, results):
         return self._search_movie(title, results=results, _episodes=True)

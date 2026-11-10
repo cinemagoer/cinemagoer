@@ -20,15 +20,41 @@ Method descriptions:
   when searching for just the title of the episode, *without* the title
   of the TV series.
 
-``search_movie_advanced(title=None, adult=None, results=None, sort=None, sort_dir=None, title_types=None, year=None, year_window=0)``
-  Adds adult, title-type, and start-year filters. ``adult=True`` selects adult
-  titles, ``adult=False`` selects non-adult titles, and ``adult=None`` uses the
-  instance's ``adultSearch`` policy. ``title_types`` accepts raw IMDb dataset
-  values such as ``tvSeries`` and public values such as ``tv series``. ``year``
-  restricts results to that start year, and ``year_window`` widens the range in
-  both directions; the bounds are applied by the database query. Custom
-  sorting is not supported by the S3 backend; passing ``sort`` or ``sort_dir``
-  raises :class:`imdb.IMDbError`.
+``search_movie_advanced(title=None, adult=None, results=None, sort=None, sort_dir=None, title_types=None, year=None, year_window=0, genres=None, min_rating=None, max_rating=None, min_votes=None, max_votes=None, min_runtime=None, max_runtime=None)``
+  Adds filters and sorting to a title search.
+
+  ``adult=True`` selects adult titles, ``adult=False`` selects non-adult
+  titles, and ``adult=None`` uses the instance's ``adultSearch`` policy.
+  ``title_types`` accepts raw IMDb dataset values such as ``tvSeries`` and
+  public values such as ``tv series``. ``year`` restricts results to that
+  start year, and ``year_window`` widens the range in both directions.
+
+  ``genres`` is a genre name or a list of names; a title matches when it has
+  any of them. ``min_rating``/``max_rating``, ``min_votes``/``max_votes``,
+  and ``min_runtime``/``max_runtime`` (minutes) are inclusive bounds. A title
+  that lacks the tested value does not match. All filters are applied before
+  the ``results`` limit, so they select among every title similar to the
+  query:
+
+  .. code-block:: python
+
+     >>> ia.search_movie_advanced('lost', title_types=['tv series'],
+     ...                          min_votes=1000, results=5)
+
+  ``sort`` is ``'relevance'`` (the default), ``'year'``, ``'title'``,
+  ``'rating'``, or ``'votes'``; ``sort_dir`` is ``'asc'`` or ``'desc'`` and
+  defaults to ascending for year and title, descending otherwise. Sorting
+  reorders the ``results`` most relevant titles; titles without the sort value
+  come last. Unknown filters, sort fields, or inverted bounds raise
+  :class:`imdb.IMDbError`.
+
+Search results
+  Titles are ranked by similarity to the query and, among equally similar
+  titles, by number of votes. Each result has the search fields ``title``,
+  ``kind``, ``year``, ``genres``, ``runtimes``, ``rating``, and ``votes`` when
+  the dataset provides them. A title found through an alternative title keeps
+  its own ``title``; the alternative title that matched is the single entry
+  of its ``akas`` list.
 
 ``get_movie(movieID)``
   This will fetch the needed data and return a Movie object for the movie

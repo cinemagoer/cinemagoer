@@ -22,6 +22,7 @@ import json
 import re
 from difflib import SequenceMatcher
 
+from imdb._exceptions import IMDbError
 from imdb.utils import _unicodeArticles, canonicalName, canonicalTitle
 
 SOUNDEX_LENGTH = 5
@@ -413,3 +414,154 @@ def scan_titles(titles_list, title, results=0, ro_threshold=RO_THRESHOLD):
     if results > 0:
         res[:] = res[:results]
     return res
+
+
+SORT_FIELDS = ('relevance', 'year', 'title', 'rating', 'votes')
+SORT_DEFAULT_DIRECTION = {
+    'relevance': 'desc',
+    'year': 'asc',
+    'title': 'asc',
+    'rating': 'desc',
+    'votes': 'desc',
+}
+TITLE_FILTERS = (
+    'genres', 'min_rating', 'max_rating', 'min_votes', 'max_votes',
+    'min_runtime', 'max_runtime',
+)
+
+
+def normalize_title_filters(filters):
+    """Validate title search filters and return only those that are set.
+
+    ``genres`` becomes a set of case-folded names; the bounds become
+    numbers.  Unknown names and inverted ranges raise :class:`IMDbError`.
+    """
+    normalized = {}
+    for name, value in (filters or {}).items():
+        if name not in TITLE_FILTERS:
+            raise IMDbError('unknown title search filter %r' % name)
+        if value is None:
+            continue
+        if name == 'genres':
+            if isinstance(value, str):
+                value = [value]
+            value = {
+                str(genre).strip().casefold() for genre in value
+                if str(genre).strip()
+            }
+            if value:
+                normalized[name] = value
+            continue
+        try:
+            normalized[name] = float(value) if name.endswith('rating') \
+                else int(value)
+        except (TypeError, ValueError) as exc:
+            raise IMDbError(
+                'invalid value %r for title search filter %s' % (value, name)
+            ) from exc
+    for field in ('rating', 'votes', 'runtime'):
+        minimum = normalized.get('min_' + field)
+        maximum = normalized.get('max_' + field)
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise IMDbError(
+                'min_%s must not be greater than max_%s' % (field, field)
+            )
+    return normalized
+
+
+def _number(value, convert):
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    try:
+        return convert(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def title_matches(data, filters):
+    """Return whether public title *data* satisfies normalized *filters*.
+
+    A title without the value a filter tests (no rating, no runtime, no
+    genres) does not match that filter.
+    """
+    genres = filters.get('genres')
+    if genres:
+        title_genres = data.get('genres') or []
+        if isinstance(title_genres, str):
+            title_genres = [title_genres]
+        if not genres.intersection(
+                str(genre).casefold() for genre in title_genres):
+            return False
+    for field, key, convert in (
+            ('rating', 'rating', float),
+            ('votes', 'votes', int),
+            ('runtime', 'runtimes', int)):
+        minimum = filters.get('min_' + field)
+        maximum = filters.get('max_' + field)
+        if minimum is None and maximum is None:
+            continue
+        value = _number(data.get(key), convert)
+        if value is None:
+            return False
+        if minimum is not None and value < minimum:
+            return False
+        if maximum is not None and value > maximum:
+            return False
+    return True
+
+
+def _year_range(value):
+    years = [int(year) for year in re.findall(r'\d{4}', str(value or ''))]
+    return (min(years), max(years)) if years else None
+
+
+def _title_sort_key(data, field):
+    if field == 'year':
+        return _year_range(data.get('year'))
+    if field == 'title':
+        title = data.get('title')
+        return str(title).casefold() if title else None
+    # Rating and votes use each other as a tie-breaker.
+    rating = _number(data.get('rating'), float)
+    votes = _number(data.get('votes'), int)
+    if field == 'rating':
+        return None if rating is None else (rating, votes or 0)
+    return None if votes is None else (votes, rating or 0)
+
+
+def normalize_title_sort(sort=None, sort_dir=None):
+    """Validate a sort request and return its (field, direction)."""
+    field = sort or 'relevance'
+    if field not in SORT_FIELDS:
+        raise IMDbError(
+            'unknown sort field %r; choose from %s'
+            % (field, ', '.join(SORT_FIELDS))
+        )
+    direction = sort_dir or SORT_DEFAULT_DIRECTION[field]
+    if direction not in ('asc', 'desc'):
+        raise IMDbError(
+            "unknown sort direction %r; choose 'asc' or 'desc'" % direction
+        )
+    if field == 'relevance' and direction == 'asc':
+        raise IMDbError('ascending order cannot be used with relevance sorting')
+    return field, direction
+
+
+def sort_titles(titles, sort=None, sort_dir=None):
+    """Return relevance-ordered (movieID, data) tuples in the given order.
+
+    Titles without the sort value keep their relative order at the end.
+    """
+    field, direction = normalize_title_sort(sort, sort_dir)
+    if field == 'relevance':
+        return list(titles)
+    present = []
+    missing = []
+    for item in titles:
+        key = _title_sort_key(item[1], field)
+        if key is None:
+            missing.append(item)
+        else:
+            present.append((key, item))
+    present.sort(key=lambda entry: entry[0], reverse=direction == 'desc')
+    return [item for _, item in present] + missing

@@ -9,7 +9,10 @@ from imdb.parser.s3.utils import (
     kind_score_spellings,
     kind_spellings,
     normalize_kind,
+    normalize_title_filters,
     scan_titles,
+    sort_titles,
+    title_matches,
     title_soundex,
 )
 
@@ -220,22 +223,6 @@ def test_title_type_filter_supports_raw_and_transformed_values(
     assert {movie.movieID for movie in results} == {'0000003', '0000004'}
 
 
-@pytest.mark.parametrize(
-    'options',
-    [
-        {'sort': 'year'},
-        {'sort_dir': 'asc'},
-        {'sort': 'title', 'sort_dir': 'desc'},
-    ],
-)
-def test_advanced_search_rejects_unsupported_sort_options(ia, options):
-    with pytest.raises(
-        IMDbError,
-        match='sort and sort_dir are not supported.*omit both arguments',
-    ):
-        ia.search_movie_advanced('Miss Jerry', **options)
-
-
 def test_reversed_person_name_query_ranks_the_intended_person_first(ia):
     normal_people = ia.search_person('Fred Astaire', results=5)
     reversed_people = ia.search_person('Astaire Fred', results=5)
@@ -367,5 +354,171 @@ def test_search_ranks_popular_and_aka_matched_titles_first(
     assert [m.movieID for m in limited] == ['0000003']
     assert found[0]['kind'] == 'movie'
     assert found[0]['votes'] == 820926
-    assert 'movieID' not in found[0].data
-    assert 't_soundex' not in found[0].data
+    assert found[0]['title'] == 'Life Is Beautiful'
+    assert found[0]['akas'] == [{'ordering': 1, 'title': 'La vita è bella'}]
+    assert 'akas' not in found[1].data
+
+
+def _movie(year=None, rating=None, votes=None, kind='movie', title='Title',
+           genres=None, runtimes=None):
+    data = {
+        'year': year,
+        'rating': rating,
+        'votes': votes,
+        'kind': kind,
+        'title': title,
+    }
+    if genres is not None:
+        data['genres'] = genres
+    if runtimes is not None:
+        data['runtimes'] = runtimes
+    return data
+
+
+def _filtered(items, **filters):
+    filters = normalize_title_filters(filters)
+    return [item for item in items if title_matches(item, filters)]
+
+
+def _sorted(items, sort=None, sort_dir=None):
+    ranked = list(enumerate(items))
+    return [item for _, item in sort_titles(ranked, sort, sort_dir)]
+
+
+def test_title_filters_apply_rating_and_vote_bounds():
+    items = [
+        _movie(rating=4.9, votes=50),
+        _movie(rating=5.0, votes=100),
+        _movie(rating=7.5, votes=5000),
+        _movie(rating=9.0, votes=20000),
+    ]
+
+    filtered = _filtered(
+        items, min_rating=5.0, max_rating=8.0,
+        min_votes=100, max_votes=10000,
+    )
+
+    assert filtered == [items[1], items[2]]
+
+
+def test_title_filters_apply_genre_and_runtime_bounds():
+    items = [
+        _movie(genres=['Drama'], runtimes=[95]),
+        _movie(genres=['horror'], runtimes=[30]),
+        _movie(genres=['drama', 'romance'], runtimes=[120]),
+        _movie(genres=None, runtimes=None),
+    ]
+
+    filtered = _filtered(
+        items, genres=['Drama'], min_runtime=60, max_runtime=100,
+    )
+
+    assert filtered == [items[0]]
+
+
+def test_sort_titles_order_by_votes_and_keeps_missing_last():
+    items = [
+        _movie(votes=100, rating=5.0, title='B'),
+        _movie(votes=None, rating=None, title='A'),
+        _movie(votes=500, rating=6.0, title='C'),
+    ]
+
+    ordered = _sorted(items, 'votes')
+
+    assert ordered == [items[2], items[0], items[1]]
+
+
+def test_sort_titles_order_by_year_and_title():
+    items = [
+        _movie(year='2001', title='Beta'),
+        _movie(year='1999', title='alpha'),
+        _movie(year=None, title='Gamma'),
+    ]
+
+    by_year = _sorted(items, 'year')
+    by_title = _sorted(items, 'title', 'desc')
+
+    assert by_year == [items[1], items[0], items[2]]
+    assert by_title == [items[2], items[0], items[1]]
+
+
+def test_sort_titles_reject_ascending_relevance():
+    with pytest.raises(IMDbError, match='relevance'):
+        sort_titles([], 'relevance', 'asc')
+
+
+@pytest.mark.parametrize(
+    ('filters', 'message'),
+    [
+        ({'min_votes': 10, 'max_votes': 5}, 'min_votes must not be greater'),
+        ({'min_rating': 'high'}, 'invalid value'),
+        ({'colour': 'red'}, 'unknown title search filter'),
+    ],
+)
+def test_invalid_title_filters_are_rejected(filters, message):
+    with pytest.raises(IMDbError, match=message):
+        normalize_title_filters(filters)
+
+
+@pytest.mark.parametrize(
+    ('sort', 'sort_dir'), [('popularity', None), ('year', 'down')],
+)
+def test_invalid_sort_requests_are_rejected(ia, sort, sort_dir):
+    with pytest.raises(IMDbError, match='unknown sort'):
+        ia.search_movie_advanced('Miss Jerry', sort=sort, sort_dir=sort_dir)
+
+
+_FILTER_TITLES = [
+    {'tconst': 1, 'primaryTitle': 'Kindred', 'startYear': 2001,
+     'runtimeMinutes': 95, 'genres': 'Drama,Romance'},
+    {'tconst': 2, 'primaryTitle': 'Kindred', 'startYear': 2002,
+     'runtimeMinutes': 30, 'genres': 'Horror'},
+    {'tconst': 3, 'primaryTitle': 'Kindred', 'startYear': 2003,
+     'runtimeMinutes': 120, 'genres': 'Drama'},
+    {'tconst': 4, 'primaryTitle': 'Kindred', 'startYear': 2004},
+    {'tconst': 5, 'primaryTitle': 'Kindred Spirits', 'startYear': 2005,
+     'runtimeMinutes': 100, 'genres': 'Melodrama'},
+    {'tconst': 6, 'primaryTitle': 'Other', 'startYear': 2006,
+     'runtimeMinutes': 90, 'genres': 'Drama'},
+]
+_FILTER_RATINGS = [
+    {'tconst': 1, 'averageRating': 7.5, 'numVotes': 5000},
+    {'tconst': 2, 'averageRating': 4.0, 'numVotes': 90000},
+    {'tconst': 3, 'averageRating': 9.0, 'numVotes': 40},
+    {'tconst': 6, 'averageRating': 8.0, 'numVotes': 7000},
+]
+
+
+@pytest.mark.parametrize('scheme', ['sqlite', 'sqlite+pysqlite'])
+@pytest.mark.parametrize(
+    ('options', 'expected'),
+    [
+        ({'genres': 'drama'}, ['0000006', '0000001', '0000003']),
+        ({'genres': ['horror', 'ROMANCE']}, ['0000002', '0000001']),
+        ({'min_runtime': 90, 'max_runtime': 100},
+         ['0000006', '0000001']),
+        ({'min_rating': 7}, ['0000006', '0000001', '0000003']),
+        ({'max_rating': 7.5, 'min_votes': 1000}, ['0000002', '0000001']),
+        ({'max_votes': 100}, ['0000003']),
+        ({'genres': 'drama', 'min_votes': 100, 'results': 1}, ['0000006']),
+        ({'sort': 'year', 'sort_dir': 'desc', 'title_types': ['movie']},
+         ['0000006', '0000004', '0000003', '0000002', '0000001']),
+        ({'sort': 'rating'},
+         ['0000003', '0000006', '0000001', '0000002', '0000004']),
+    ],
+)
+def test_advanced_search_filters_before_the_limit_and_sorts(
+        dataset_db, scheme, options, expected):
+    if scheme != 'sqlite':
+        pytest.importorskip('sqlalchemy')
+    uri = dataset_db(
+        title_basics=_FILTER_TITLES,
+        title_akas=[{'titleId': 6, 'ordering': 1, 'title': 'Kindred'}],
+        title_ratings=_FILTER_RATINGS,
+    ).replace('sqlite:', scheme + ':', 1)
+
+    with Cinemagoer('s3', uri=uri) as ia:
+        found = ia.search_movie_advanced('Kindred', **options)
+
+    # 'Kindred Spirits' is a fuzzy match whose rank is not under test.
+    assert [m.movieID for m in found if m.movieID != '0000005'] == expected

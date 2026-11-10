@@ -257,7 +257,8 @@ class SQLiteAdapter:
     def search_titles(self, soundex, search_title, year=None, year_window=0,
                       episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
-                      exact_titles=()):
+                      exact_titles=(), filters=None):
+        filters = filters or {}
         columns = self.column_names('title_basics')
         kind_column = None
         if 'titleType' in columns:
@@ -303,6 +304,38 @@ class SQLiteAdapter:
                 'tb."%s" IN (%s)' % (kind_column, placeholders)
             )
             filter_parameters.extend(title_types)
+        # The remaining filters only narrow the candidate pool: the caller
+        # checks them again on the public data, so a column missing from an
+        # older database just leaves its filter to that check.
+        if 'runtimeMinutes' in columns:
+            for name, operator in (('min_runtime', '>='),
+                                   ('max_runtime', '<=')):
+                if name in filters:
+                    filter_conditions.append(
+                        'tb.runtimeMinutes %s ?' % operator
+                    )
+                    filter_parameters.append(filters[name])
+        if filters.get('genres') and 'genres' in columns:
+            genres = sorted(filters['genres'])
+            filter_conditions.append('(%s)' % ' OR '.join(
+                'LOWER(tb.genres) LIKE ?' for _ in genres
+            ))
+            filter_parameters.extend('%%%s%%' % genre for genre in genres)
+        ratings_join = ''
+        rating_filters = [
+            ('tr.averageRating', '>=', 'min_rating'),
+            ('tr.averageRating', '<=', 'max_rating'),
+            ('tr.numVotes', '>=', 'min_votes'),
+            ('tr.numVotes', '<=', 'max_votes'),
+        ]
+        if any(name in filters for _, _, name in rating_filters) and \
+                self.table_exists('title_ratings'):
+            ratings_join = \
+                ' JOIN title_ratings AS tr ON tr.tconst = tb.tconst'
+            for column, operator, name in rating_filters:
+                if name in filters:
+                    filter_conditions.append('%s %s ?' % (column, operator))
+                    filter_parameters.append(filters[name])
         where = ' AND '.join(conditions + filter_conditions)
         title_limit = ' LIMIT %d' % NO_SOUNDEX_TITLE_LIMIT \
             if soundex is None else ''
@@ -310,8 +343,8 @@ class SQLiteAdapter:
                 self._column_is_indexed('title_basics', 'primaryTitle'):
             if soundex is None:
                 rows = self._fetchall(
-                    'SELECT tb.* FROM title_basics AS tb WHERE ' +
-                    where + title_limit,
+                    'SELECT tb.* FROM title_basics AS tb' + ratings_join +
+                    ' WHERE ' + where + title_limit,
                     parameters + filter_parameters,
                 )
             else:
@@ -340,7 +373,7 @@ class SQLiteAdapter:
                     )
                 order.append('tb.tconst ASC')
                 rows = self._bounded_rows(
-                    'SELECT tb.* FROM title_basics AS tb',
+                    'SELECT tb.* FROM title_basics AS tb' + ratings_join,
                     where,
                     parameters + filter_parameters,
                     exact_condition,
@@ -359,8 +392,8 @@ class SQLiteAdapter:
             aka_parameters = [soundex]
         aka_where = ' AND '.join(aka_conditions + filter_conditions)
         aka_parameters.extend(filter_parameters)
-        join = ' JOIN title_basics AS tb ON ta.titleId = tb.tconst' \
-            if filter_conditions else ''
+        join = ' JOIN title_basics AS tb ON ta.titleId = tb.tconst' + \
+            ratings_join if filter_conditions else ''
         if soundex is not None or \
                 self._column_is_indexed('title_akas', 'title'):
             if soundex is None:

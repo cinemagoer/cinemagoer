@@ -71,9 +71,11 @@ alias of ``person``; the IMDb id alone selects the item.
 Filtering and sorting
 ---------------------
 
-Movie searches accept filters and sorting options. They are applied to the
-results returned by the search, before ``--first`` selects a result, so a
-command can reliably pick a popular or recent match::
+Movie searches accept filters and sorting options. Filters are part of the
+search itself, so they select among all the titles similar to the query, not
+only among the first ``-n`` of them; sorting then reorders the listed
+results. Both happen before ``--first`` selects a result, so a command can
+reliably pick a popular or recent match::
 
   cinemagoer --uri sqlite:///cinemagoer.db \
       search movie "the uprising" --year 2026 --sort votes
@@ -117,12 +119,8 @@ The filters are:
 A minimum bound must not be greater than its matching maximum bound; the
 command reports an argument error otherwise.
 
-Start-year bounds are applied by the search query itself, so widening
-``--year`` does not lose titles that would fall outside the default relevance
-page. The remaining filters and sorting are applied to the results returned by
-that query. Combine them with a larger ``-n`` when the database has many
-similarly named titles and the wanted result may not be in the default 20
-candidates.
+A result without the value a filter tests (no rating, no runtime, no genres)
+does not match that filter.
 
 The sort options are:
 
@@ -135,6 +133,10 @@ The sort options are:
   Select the sort direction. The default is ascending for ``year`` and
   ``title``, and descending for ``relevance``, ``rating``, and ``votes``.
   Ascending relevance is not meaningful and is rejected.
+
+Sorting applies to the ``-n`` most relevant results that pass the filters; it
+does not bring in less similar titles. To list the most voted titles among
+many namesakes, raise ``-n`` or add ``--min-votes``.
 
 Results without the sort key are placed last. Rating and vote sorts use the
 other value as a tie-breaker. Movie listings include ``rating`` and ``votes``
@@ -156,6 +158,11 @@ item summary, so the selected record can be identified without guessing::
   ...
   IMDb ID: tt0000009
   IMDb page: https://www.imdb.com/title/tt0000009/
+
+A title found through one of its alternative titles is listed under its own
+name, followed by the alternative title that matched the query::
+
+    1 0118799    8.6 820926 movie Life Is Beautiful (1997) [aka La vita è bella]
 
 The plain ``search`` listing already shows the IMDb id for every result. Movie
 listings also have a ``kind`` column (``movie``, ``tv series``, ``episode``,

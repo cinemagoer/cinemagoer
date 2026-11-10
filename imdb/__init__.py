@@ -425,19 +425,33 @@ class IMDbBase:
 
     def _search_movie_advanced(self, title=None, adult=None, results=None, sort=None,
                                sort_dir=None, title_types=None, year=None,
-                               year_window=0):
+                               year_window=0, **filters):
         """Return a list of tuples (movieID, {movieData})"""
         # XXX: for the real implementation, see the method of the
         #      subclass, somewhere under the imdb.parser package.
         raise NotImplementedError('override this method')
 
     def search_movie_advanced(self, title=None, adult=None, results=None, sort=None, sort_dir=None,
-                               title_types=None, year=None, year_window=0):
+                              title_types=None, year=None, year_window=0,
+                              genres=None, min_rating=None, max_rating=None,
+                              min_votes=None, max_votes=None,
+                              min_runtime=None, max_runtime=None):
         """Return a list of Movie objects for a query for the given title.
+
         The results argument is the maximum number of results to return.
         title_types is an optional list of title types to filter by
-        (e.g., ['movie', 'tvSeries']). year and year_window optionally
-        restrict results to a start-year range."""
+        (e.g., ['movie', 'tv series']). year and year_window optionally
+        restrict results to a start-year range.
+
+        genres is a genre name or a list of names, any of which must be
+        present.  min_rating/max_rating, min_votes/max_votes and
+        min_runtime/max_runtime (in minutes) are inclusive bounds; a title
+        that lacks the tested value does not match.  Filters are applied
+        before the results limit.
+
+        sort is one of 'relevance' (default), 'year', 'title', 'rating' or
+        'votes' and sort_dir is 'asc' or 'desc'; they reorder the most
+        relevant results after the limit is applied."""
         if results is None:
             results = self._results
         try:
@@ -446,7 +460,11 @@ class IMDbBase:
             results = 20
         res = self._search_movie_advanced(title=title, adult=adult, results=results, sort=sort,
                                           sort_dir=sort_dir, title_types=title_types,
-                                          year=year, year_window=year_window)
+                                          year=year, year_window=year_window,
+                                          genres=genres,
+                                          min_rating=min_rating, max_rating=max_rating,
+                                          min_votes=min_votes, max_votes=max_votes,
+                                          min_runtime=min_runtime, max_runtime=max_runtime)
         return [Movie.Movie(movieID=self._get_real_movieID(mi),
                 data=md, modFunct=self._defModFunct,
                 accessSystem=self.accessSystem) for mi, md in res if mi and md][:results]

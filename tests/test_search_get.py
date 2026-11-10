@@ -66,7 +66,10 @@ def test_search_aka_results_include_base_title_fields(ia):
     assert movies
     movie = movies[0]
     assert movie.movieID == '0000002'
-    assert movie['title'] == 'The Clown and His Dogs'
+    # The result carries the title's own name; the alternative title that
+    # matched the query is reported as its only AKA.
+    assert movie['title'] == 'Le clown et ses chiens'
+    assert movie['akas'][0]['title'] == 'The Clown and His Dogs'
     assert movie['kind'] == 'short'
     assert movie['year'] == '1892'
     assert movie['genres'] == ['animation', 'short']

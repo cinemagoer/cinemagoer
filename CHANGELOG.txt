@@ -29,6 +29,13 @@
   - rank equally similar titles by number of votes, so the best-known title
     of a given name comes first, and rank titles matched through an AKA with
     their real kind, year, and votes (#573)
+  - add ``genres``, rating, vote, and runtime filters to
+    ``search_movie_advanced`` and apply them, with the kind and year filters,
+    before the result limit; implement its ``sort`` and ``sort_dir``
+    arguments, which were rejected before (#573)
+  - report a title found through an alternative title under its own
+    ``title``, with the matching alternative title as its ``akas`` entry;
+    the CLI listing shows it as ``Title (year) [aka Matched title]``
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling
@@ -53,8 +60,8 @@
     ``--min-runtime``, and ``--max-runtime`` filters plus ``--sort`` and
     ``--order`` options to ``cinemagoer search movie``, applying them before
     ``--first`` selects a result
-  - apply start-year and year-window filters in the search query so widening a
-    window does not drop matches outside the default relevance page
+  - apply every CLI search filter inside the search, so a filter selects
+    among all titles similar to the query instead of the first ``-n`` results
   - show rating and vote columns in CLI movie listings so the selected sort
     key is visible
   - expand CLI help with database setup guidance and examples, and add

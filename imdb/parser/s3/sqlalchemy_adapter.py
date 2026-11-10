@@ -228,7 +228,8 @@ class SQLAlchemyAdapter:
     def search_titles(self, soundex, search_title, year=None, year_window=0,
                       episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
-                      exact_titles=()):
+                      exact_titles=(), filters=None):
+        search_filters = filters or {}
         tb = self._table('title_basics')
         title_soundex = self._column(tb, 't_soundex')
         if soundex is None:
@@ -259,7 +260,42 @@ class SQLAlchemyAdapter:
             filters.append(adult_column == bool(adult))
         if title_types and kind_column is not None:
             filters.append(kind_column.in_(title_types))
-        title_statement = sqlalchemy.select(tb).where(
+        # The remaining filters only narrow the candidate pool: the caller
+        # checks them again on the public data, so a column missing from an
+        # older database just leaves its filter to that check.
+        runtime_column = tb.c.get('runtimeMinutes')
+        if runtime_column is not None:
+            if 'min_runtime' in search_filters:
+                filters.append(runtime_column >= search_filters['min_runtime'])
+            if 'max_runtime' in search_filters:
+                filters.append(runtime_column <= search_filters['max_runtime'])
+        genres_column = tb.c.get('genres')
+        if search_filters.get('genres') and genres_column is not None:
+            filters.append(sqlalchemy.or_(*(
+                sqlalchemy.func.lower(genres_column).like('%%%s%%' % genre)
+                for genre in sorted(search_filters['genres'])
+            )))
+        tr = None
+        rating_filters = ('min_rating', 'max_rating', 'min_votes', 'max_votes')
+        if any(name in search_filters for name in rating_filters) and \
+                self.table_exists('title_ratings'):
+            tr = self._table('title_ratings')
+            rating_column = self._column(tr, 'averageRating')
+            votes_column = self._column(tr, 'numVotes')
+            if 'min_rating' in search_filters:
+                filters.append(rating_column >= search_filters['min_rating'])
+            if 'max_rating' in search_filters:
+                filters.append(rating_column <= search_filters['max_rating'])
+            if 'min_votes' in search_filters:
+                filters.append(votes_column >= search_filters['min_votes'])
+            if 'max_votes' in search_filters:
+                filters.append(votes_column <= search_filters['max_votes'])
+        title_statement = sqlalchemy.select(tb)
+        if tr is not None:
+            title_statement = title_statement.join(
+                tr, self._column(tr, 'tconst') == self._column(tb, 'tconst'),
+            )
+        title_statement = title_statement.where(
             sqlalchemy.and_(*(conditions + filters))
         )
         if soundex is None:
@@ -315,6 +351,11 @@ class SQLAlchemyAdapter:
                 tb,
                 self._column(ta, 'titleId') == self._column(tb, 'tconst'),
             )
+            if tr is not None:
+                statement = statement.join(
+                    tr,
+                    self._column(tr, 'tconst') == self._column(tb, 'tconst'),
+                )
         statement = statement.where(
             sqlalchemy.and_(*(aka_conditions + filters))
         )

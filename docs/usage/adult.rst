@@ -27,6 +27,4 @@ filter. Set it to ``False`` to exclude adult titles by default:
    ... )
 
 An explicit ``adult`` argument on ``search_movie_advanced`` overrides this
-instance default. The S3 backend does not currently support custom sorting;
-passing ``sort`` or ``sort_dir`` raises :class:`imdb.IMDbError` instead of
-silently ignoring the request.
+instance default.

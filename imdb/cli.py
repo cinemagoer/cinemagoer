@@ -20,7 +20,6 @@ This module provides the command line interface for Cinemagoer.
 
 import json
 import os
-import re
 import sys
 from argparse import (
     ArgumentParser,
@@ -30,21 +29,13 @@ from argparse import (
 
 from imdb import VERSION, IMDb, IMDbError
 from imdb.helpers import toDict
-from imdb.parser.s3.utils import normalize_kind
+from imdb.parser.s3.utils import SORT_FIELDS, normalize_kind
 from imdb.utils import analyze_title
 
 DEFAULT_RESULT_SIZE = 20
 OUTPUT_FORMATS = ('text', 'json')
 EXIT_ERROR = 1
 ID_PREFIX = {'movie': 'tt', 'person': 'nm'}
-SORT_FIELDS = ('relevance', 'year', 'title', 'rating', 'votes')
-DEFAULT_ORDER = {
-    'relevance': 'desc',
-    'year': 'asc',
-    'title': 'asc',
-    'rating': 'desc',
-    'votes': 'desc',
-}
 # Accepted item type words: (canonical type, implied title kinds or None).
 ITEM_TYPES = {
     'movie': ('movie', None),
@@ -162,14 +153,6 @@ def _item_value(item, key):
         return None
 
 
-def parse_year_range(value):
-    """Return the first and last year from a movie result year value."""
-    years = [int(year) for year in re.findall(r'\d{4}', str(value or ''))]
-    if not years:
-        return None
-    return min(years), max(years)
-
-
 def has_movie_filters(args):
     """Return whether any movie filter was requested."""
     return (
@@ -195,151 +178,17 @@ def has_movie_only_options(args):
     )
 
 
-def filter_results(items, type_, args, kinds=None):
-    """Return movie results that match the requested filters.
-
-    *kinds* overrides the kinds named by ``args.kind``.
-    """
-    if type_ != 'movie':
-        return list(items)
-    year = getattr(args, 'year', None)
-    year_window = getattr(args, 'year_window', 0) or 0
-    min_rating = getattr(args, 'min_rating', None)
-    max_rating = getattr(args, 'max_rating', None)
-    min_votes = getattr(args, 'min_votes', None)
-    max_votes = getattr(args, 'max_votes', None)
-    min_runtime = getattr(args, 'min_runtime', None)
-    max_runtime = getattr(args, 'max_runtime', None)
-    if kinds is None:
-        kinds = getattr(args, 'kind', None) or []
-    kinds = {normalize_kind(kind) for kind in kinds}
-    genres = {
-        str(genre).strip().casefold()
-        for genre in (getattr(args, 'genre', None) or [])
-        if str(genre).strip()
+def movie_filters(args):
+    """Return the search API filters requested on the command line."""
+    filters = {
+        'genres': getattr(args, 'genre', None) or None,
     }
-    if year is None and not kinds and not genres and \
-            min_rating is None and max_rating is None and \
-            min_votes is None and max_votes is None and \
-            min_runtime is None and max_runtime is None:
-        return list(items)
-
-    matched = []
-    for item in items:
-        if year is not None:
-            item_years = parse_year_range(_item_value(item, 'year'))
-            if item_years is None:
-                continue
-            if item_years[0] < year - year_window or \
-                    item_years[0] > year + year_window:
-                continue
-        if kinds:
-            kind = normalize_kind(_item_value(item, 'kind'))
-            if kind not in kinds:
-                continue
-        if genres and not genres.intersection(_item_genres(item)):
-            continue
-        if min_runtime is not None or max_runtime is not None:
-            runtime = _item_runtime(item)
-            if runtime is None:
-                continue
-            if min_runtime is not None and runtime < min_runtime:
-                continue
-            if max_runtime is not None and runtime > max_runtime:
-                continue
-        if min_rating is not None or max_rating is not None:
-            rating = _item_value(item, 'rating')
-            try:
-                rating = float(rating)
-            except (TypeError, ValueError):
-                continue
-            if min_rating is not None and rating < min_rating:
-                continue
-            if max_rating is not None and rating > max_rating:
-                continue
-        if min_votes is not None or max_votes is not None:
-            votes = _item_value(item, 'votes')
-            try:
-                votes = int(votes)
-            except (TypeError, ValueError):
-                continue
-            if min_votes is not None and votes < min_votes:
-                continue
-            if max_votes is not None and votes > max_votes:
-                continue
-        matched.append(item)
-    return matched
-
-
-def _sort_key(item, field):
-    if field == 'year':
-        return parse_year_range(_item_value(item, 'year'))
-    if field == 'title':
-        title = _item_value(item, 'title')
-        return str(title).casefold() if title else None
-    if field == 'rating':
-        rating = _item_value(item, 'rating')
-        if rating is None:
-            return None
-        try:
-            rating = float(rating)
-            votes = int(_item_value(item, 'votes') or 0)
-        except (TypeError, ValueError):
-            return None
-        return (rating, votes)
-    votes = _item_value(item, 'votes')
-    if votes is None:
-        return None
-    try:
-        votes = int(votes)
-        rating = float(_item_value(item, 'rating') or 0)
-    except (TypeError, ValueError):
-        return None
-    return (votes, rating)
-
-
-def sort_results(items, type_, args):
-    """Return movie results ordered by the requested sort field."""
-    if type_ != 'movie':
-        return list(items)
-    field = getattr(args, 'sort', None) or 'relevance'
-    order = getattr(args, 'order', None) or DEFAULT_ORDER[field]
-    if field not in SORT_FIELDS:
-        raise CLIError('unknown sort field %r' % field)
-    if field == 'relevance':
-        if order == 'asc':
-            raise CLIError(
-                '--order asc cannot be used with relevance sorting'
-            )
-        return list(items)
-
-    present = []
-    missing = []
-    for item in items:
-        key = _sort_key(item, field)
-        if key is None:
-            missing.append(item)
-        else:
-            present.append((key, item))
-    present.sort(key=lambda entry: entry[0], reverse=order == 'desc')
-    return [item for _, item in present] + missing
-
-
-def _item_genres(item):
-    genres = _item_value(item, 'genres') or []
-    if isinstance(genres, str):
-        genres = [genres]
-    return {str(genre).casefold() for genre in genres}
-
-
-def _item_runtime(item):
-    runtimes = _item_value(item, 'runtimes')
-    if isinstance(runtimes, (list, tuple)):
-        runtimes = runtimes[0] if runtimes else None
-    try:
-        return int(runtimes)
-    except (TypeError, ValueError):
-        return None
+    for name in ('min_rating', 'max_rating', 'min_votes', 'max_votes',
+                 'min_runtime', 'max_runtime'):
+        filters[name] = getattr(args, name, None)
+    return {
+        name: value for name, value in filters.items() if value is not None
+    }
 
 
 def _format_rating(value):
@@ -353,6 +202,17 @@ def _format_rating(value):
 
 def _format_votes(value):
     return '-' if value is None else str(value)
+
+
+def _matched_aka(item):
+    """Return the alternative title a search result was matched through."""
+    akas = _item_value(item, 'akas')
+    if not akas or not isinstance(akas[0], dict):
+        return None
+    aka = akas[0].get('title')
+    if not aka or aka == _item_value(item, 'title'):
+        return None
+    return aka
 
 
 def list_results(items, type_, n=None):
@@ -414,7 +274,11 @@ def list_results(items, type_, n=None):
             )
         if show_kind:
             row.append(kinds[i].ljust(kind_width))
-        row.append(item['long imdb ' + field])
+        label = item['long imdb ' + field]
+        aka = _matched_aka(item) if show_kind else None
+        if aka:
+            label += ' [aka %s]' % aka
+        row.append(label)
         print(' '.join(row))
 
 
@@ -464,19 +328,20 @@ def search_item(args):
                         'title query specifies year %s but --year is %s'
                         % (query_year, year)
                     )
-            if year is not None or kinds:
+            if has_movie_only_options(args) or kinds:
+                # Filters run inside the search, before the result limit;
+                # sorting reorders the most relevant results.
                 items = connection.search_movie_advanced(
-                    query, results=count, title_types=kinds or None,
+                    query, results=count, title_types=kinds,
                     year=year, year_window=year_window,
+                    sort=getattr(args, 'sort', None),
+                    sort_dir=getattr(args, 'order', None),
+                    **movie_filters(args),
                 )
             else:
                 items = connection.search_movie(query, results=count)
         else:
             items = connection.search_person(args.key, results=count)
-
-        if type_ == 'movie':
-            items = filter_results(items, type_, args, kinds)
-            items = sort_results(items, type_, args)
 
         as_json = getattr(args, 'format', 'text') == 'json'
         first = getattr(args, 'first', False)

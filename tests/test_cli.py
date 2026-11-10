@@ -11,11 +11,9 @@ from types import SimpleNamespace
 
 from imdb.cli import (
     CLIError,
-    filter_results,
     get_item,
     list_results,
     search_item,
-    sort_results,
 )
 from imdb.parser.s3.utils import title_soundex
 
@@ -70,157 +68,6 @@ def test_list_results_aligns_variable_width_ids(capsys):
     assert out[2].startswith('  1 12584561 ')
     assert out[3].startswith('  2        1 ')
     assert out[4].startswith('  3  9056407 ')
-
-
-def _movie(year=None, rating=None, votes=None, kind='movie', title='Title',
-           genres=None, runtimes=None):
-    data = {
-        'year': year,
-        'rating': rating,
-        'votes': votes,
-        'kind': kind,
-        'title': title,
-    }
-    if genres is not None:
-        data['genres'] = genres
-    if runtimes is not None:
-        data['runtimes'] = runtimes
-    return data
-
-
-def _filter_args(**overrides):
-    values = {
-        'year': None,
-        'year_window': 0,
-        'kind': None,
-        'genre': None,
-        'min_rating': None,
-        'max_rating': None,
-        'min_votes': None,
-        'max_votes': None,
-        'min_runtime': None,
-        'max_runtime': None,
-    }
-    values.update(overrides)
-    return SimpleNamespace(**values)
-
-
-def test_filter_results_matches_start_year_with_window():
-    items = [
-        _movie(year='1999'),
-        _movie(year='2008-2010'),
-        _movie(year='2026'),
-    ]
-
-    in_window = filter_results(
-        items, 'movie', _filter_args(year=2009, year_window=1)
-    )
-    exact = filter_results(items, 'movie', _filter_args(year=2010))
-
-    assert in_window == [items[1]]
-    assert exact == []
-
-
-def test_filter_results_combines_kind_rating_and_votes():
-    items = [
-        _movie(year='2000', rating=8.1, votes=5000),
-        _movie(year='2000', rating=8.1, votes=5000, kind='short'),
-        _movie(year='2000', rating=6.0, votes=5000),
-        _movie(year='2000', rating=8.1, votes=50),
-    ]
-
-    filtered = filter_results(
-        items, 'movie', _filter_args(
-            kind=['movie'], min_rating=7.0, min_votes=1000
-        )
-    )
-
-    assert filtered == [items[0]]
-
-
-def test_filter_results_applies_rating_and_vote_bounds():
-    items = [
-        _movie(rating=4.9, votes=50),
-        _movie(rating=5.0, votes=100),
-        _movie(rating=7.5, votes=5000),
-        _movie(rating=9.0, votes=20000),
-    ]
-
-    filtered = filter_results(
-        items, 'movie', _filter_args(
-            min_rating=5.0, max_rating=8.0,
-            min_votes=100, max_votes=10000,
-        )
-    )
-
-    assert filtered == [items[1], items[2]]
-
-
-def test_filter_results_applies_genre_and_runtime_bounds():
-    items = [
-        _movie(genres=['Drama'], runtimes=[95]),
-        _movie(genres=['horror'], runtimes=[30]),
-        _movie(genres=['drama', 'romance'], runtimes=[120]),
-        _movie(genres=None, runtimes=None),
-    ]
-
-    filtered = filter_results(
-        items, 'movie', _filter_args(
-            genre=['Drama'], min_runtime=60, max_runtime=100,
-        )
-    )
-
-    assert filtered == [items[0]]
-
-
-def test_filter_results_accepts_raw_and_public_kind_names():
-    items = [_movie(kind='tv series')]
-
-    assert filter_results(
-        items, 'movie', _filter_args(kind=['tvSeries'])
-    ) == items
-    assert filter_results(
-        items, 'movie', _filter_args(kind=['TV SERIES'])
-    ) == items
-
-
-def test_sort_results_orders_by_votes_and_keeps_missing_last():
-    items = [
-        _movie(votes=100, rating=5.0, title='B'),
-        _movie(votes=None, rating=None, title='A'),
-        _movie(votes=500, rating=6.0, title='C'),
-    ]
-
-    ordered = sort_results(
-        items, 'movie', SimpleNamespace(sort='votes', order=None)
-    )
-
-    assert ordered == [items[2], items[0], items[1]]
-
-
-def test_sort_results_orders_by_year_and_title():
-    items = [
-        _movie(year='2001', title='Beta'),
-        _movie(year='1999', title='alpha'),
-        _movie(year=None, title='Gamma'),
-    ]
-
-    by_year = sort_results(
-        items, 'movie', SimpleNamespace(sort='year', order=None)
-    )
-    by_title = sort_results(
-        items, 'movie', SimpleNamespace(sort='title', order='desc')
-    )
-
-    assert by_year == [items[1], items[0], items[2]]
-    assert by_title == [items[2], items[0], items[1]]
-
-
-def test_sort_results_rejects_ascending_relevance():
-    with pytest.raises(CLIError, match='relevance'):
-        sort_results(
-            [], 'movie', SimpleNamespace(sort='relevance', order='asc')
-        )
 
 
 class _FakeConnection:
@@ -861,3 +708,12 @@ def test_cli_json_get_failure_prints_nothing_on_stdout():
 
     assert result.returncode == 1
     assert result.stdout == ''
+
+
+def test_cli_listing_names_the_alternative_title_that_matched():
+    result = run_cli('search', 'movie', 'The Clown and His Dogs', '-n', '1')
+
+    assert result.returncode == 0
+    assert result.stdout.splitlines()[2].endswith(
+        'short Le clown et ses chiens (1892) [aka The Clown and His Dogs]'
+    )

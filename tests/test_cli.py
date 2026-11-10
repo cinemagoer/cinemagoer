@@ -25,7 +25,9 @@ PARTIAL_DB = Path(__file__).with_name('partial.db').resolve()
 def run_cli(*arguments, uri=PARTIAL_DB, pythonpath=None):
     command = [sys.executable, '-m', 'imdb.cli']
     if uri is not None:
-        command.extend(('--uri', f'sqlite:///{uri}'))
+        if '://' not in str(uri):
+            uri = f'sqlite:///{uri}'
+        command.extend(('--uri', str(uri)))
     command.extend(arguments)
     environment = os.environ.copy()
     environment.pop('CINEMAGOER_S3_URI', None)

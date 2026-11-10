@@ -36,9 +36,37 @@ The same help forms work with :command:`cinemagoer-cli`. Help exits with status
 ``--uri`` and ``--debug`` go before the command.
 
 ``-n`` must be a positive integer. Movie and person IDs can be supplied as
-digits or with their usual ``tt`` and ``nm`` prefixes. The type argument
-accepts ``title`` as an alias for ``movie`` and ``name`` as an alias for
-``person``, in both ``search`` and ``get``.
+digits or with their usual ``tt`` and ``nm`` prefixes.
+
+Item types
+----------
+
+The first argument of ``search`` and ``get`` says what to look for. IMDb
+stores every kind of title, series and episodes included, as a "movie", so
+``search movie`` returns titles of any kind. The other title words restrict a
+search to the kinds they imply:
+
+====================== ====================================
+Type                   Searched kinds
+====================== ====================================
+``movie``, ``title``   every kind of title
+``tvshow``, ``series`` ``tv series`` and ``tv mini series``
+``short``              ``short`` and ``tv short``
+``episode``            ``episode``
+``person``, ``name``   people
+====================== ====================================
+
+For example::
+
+  cinemagoer --uri sqlite:///cinemagoer.db search tvshow "the 4400" --first
+  cinemagoer --uri sqlite:///cinemagoer.db search short "the kid" -n 5
+
+``--kind`` narrows the kinds implied by the type: ``search tvshow lost --kind
+"tv mini series"`` only lists mini series. A ``--kind`` outside the implied
+set is an argument error. Type words are case-insensitive.
+
+With ``get``, every title word is an alias of ``movie`` and ``name`` is an
+alias of ``person``; the IMDb id alone selects the item.
 
 Filtering and sorting
 ---------------------

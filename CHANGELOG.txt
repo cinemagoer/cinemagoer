@@ -53,6 +53,9 @@
     and ``-h``
   - accept ``title`` as an alias for ``movie`` and ``name`` as an alias for
     ``person`` in the ``search`` and ``get`` CLI commands
+  - add the ``tvshow`` (or ``series``), ``short``, and ``episode`` search
+    types to the CLI; each implies its title kinds and can be narrowed with
+    ``--kind`` (#573)
 
   - support current structured s3 AKA records in the public language and
     similarity helpers while retaining legacy string input support

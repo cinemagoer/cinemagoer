@@ -294,6 +294,9 @@ def test_get_command_closes_connection(monkeypatch, capsys):
         (('search', 'name', 'Fred Astaire', '-n', '1'), 'Astaire'),
         (('get', 'title', 'tt0000009'), 'Title: Miss Jerry (1894)'),
         (('get', 'name', 'nm0000001'), 'Name: Astaire, Fred'),
+        (('search', 'short', 'Carmencita', '-n', '1'), 'short Carmencita'),
+        (('search', 'MOVIE', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
+        (('get', 'tvshow', 'tt0000009'), 'Title: Miss Jerry (1894)'),
     ],
 )
 def test_cli_search_and_get_subprocesses(arguments, expected):
@@ -653,11 +656,12 @@ def test_cli_command_help_without_database(command, help_option):
     assert result.returncode == 0
     assert result.stderr == ''
     assert f'usage: cinemagoer {command}' in result.stdout
-    assert '{movie,person}' in result.stdout
     if command == 'search':
+        assert '{movie,tvshow,short,episode,person}' in result.stdout
         assert '--first' in result.stdout
         assert 'default: 20' in result.stdout
     else:
+        assert '{movie,person}' in result.stdout
         assert 'movie ids starting with tt' in ' '.join(result.stdout.split())
         assert 'person ids starting with nm' in ' '.join(result.stdout.split())
 
@@ -722,3 +726,54 @@ def test_cli_listing_shows_kind_and_plain_series_titles(dataset_db):
     assert result.stdout.splitlines()[2:4] == [
         'Title: Kindred (2004-2006)', 'Kind: tv series.',
     ]
+
+
+_KIND_ROWS = [
+    {'tconst': 1, 'primaryTitle': 'Kindred', 'titleType': 'tv series'},
+    {'tconst': 2, 'primaryTitle': 'Kindred', 'titleType': 'tv mini series'},
+    {'tconst': 3, 'primaryTitle': 'Kindred', 'titleType': 'short'},
+    {'tconst': 4, 'primaryTitle': 'Kindred', 'titleType': 'tv short'},
+    {'tconst': 5, 'primaryTitle': 'Kindred', 'titleType': 'episode'},
+    {'tconst': 6, 'primaryTitle': 'Kindred', 'titleType': 'movie'},
+]
+
+
+def _listed_ids(result):
+    assert result.returncode == 0, result.stderr
+    return sorted(line.split()[1] for line in result.stdout.splitlines()[2:])
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'expected'),
+    [
+        (('movie',), ['0000001', '0000002', '0000003', '0000004',
+                      '0000005', '0000006']),
+        (('tvshow',), ['0000001', '0000002']),
+        (('series',), ['0000001', '0000002']),
+        (('short',), ['0000003', '0000004']),
+        (('episode',), ['0000005']),
+        (('tvshow', '--kind', 'tv mini series'), ['0000002']),
+        (('tvshow', '--kind', 'tvSeries', '--kind', 'movie'), ['0000001']),
+    ],
+)
+def test_cli_search_types_imply_title_kinds(dataset_db, arguments, expected):
+    uri = dataset_db(title_basics=_KIND_ROWS)
+
+    result = run_cli('search', arguments[0], 'Kindred', *arguments[1:],
+                     uri=uri)
+
+    assert _listed_ids(result) == expected
+
+
+def test_cli_search_type_rejects_disjoint_kind():
+    result = run_cli('search', 'tvshow', 'Kindred', '--kind', 'short')
+
+    assert result.returncode == 2
+    assert '--kind short does not match a tvshow search' in result.stderr
+
+
+def test_cli_rejects_unknown_item_type():
+    result = run_cli('search', 'company', 'Kindred')
+
+    assert result.returncode == 2
+    assert "invalid choice: 'company'" in result.stderr

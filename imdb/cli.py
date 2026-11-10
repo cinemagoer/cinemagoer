@@ -42,7 +42,18 @@ DEFAULT_ORDER = {
     'rating': 'desc',
     'votes': 'desc',
 }
-_ITEM_TYPE_ALIASES = {'title': 'movie', 'name': 'person'}
+# Accepted item type words: (canonical type, implied title kinds or None).
+ITEM_TYPES = {
+    'movie': ('movie', None),
+    'title': ('movie', None),
+    'tvshow': ('movie', ('tv series', 'tv mini series')),
+    'series': ('movie', ('tv series', 'tv mini series')),
+    'short': ('movie', ('short', 'tv short')),
+    'episode': ('movie', ('episode',)),
+    'person': ('person', None),
+    'name': ('person', None),
+}
+_ITEM_TYPE_METAVAR = '{movie,tvshow,short,episode,person}'
 
 
 class CLIError(Exception):
@@ -60,9 +71,36 @@ def positive_int(value):
     return value
 
 
-def normalize_item_type(value):
-    """Return the canonical item type for a type argument alias."""
-    return _ITEM_TYPE_ALIASES.get(value, value)
+def item_type_word(value):
+    """Validate an item type word for argparse, ignoring its case."""
+    word = value.lower()
+    if word not in ITEM_TYPES:
+        raise ArgumentTypeError(
+            'invalid choice: %r (choose from %s)'
+            % (value, ', '.join(ITEM_TYPES))
+        )
+    return word
+
+
+def search_kinds(type_word, kinds):
+    """Return the title kinds to search for, or None for every kind.
+
+    *type_word* may imply a set of kinds (``tvshow``, ``short``, ...); an
+    explicit *kinds* list narrows that set and must overlap with it.
+    """
+    implied = ITEM_TYPES[type_word][1]
+    kinds = list(dict.fromkeys(normalize_kind(kind) for kind in kinds or ()))
+    if implied is None:
+        return kinds or None
+    if not kinds:
+        return list(implied)
+    narrowed = [kind for kind in kinds if kind in implied]
+    if not narrowed:
+        raise CLIError(
+            '--kind %s does not match a %s search (%s)'
+            % (', '.join(kinds), type_word, ', '.join(implied))
+        )
+    return narrowed
 
 
 def normalize_imdb_id(type_, value):
@@ -154,8 +192,11 @@ def has_movie_only_options(args):
     )
 
 
-def filter_results(items, type_, args):
-    """Return movie results that match the requested filters."""
+def filter_results(items, type_, args, kinds=None):
+    """Return movie results that match the requested filters.
+
+    *kinds* overrides the kinds named by ``args.kind``.
+    """
     if type_ != 'movie':
         return list(items)
     year = getattr(args, 'year', None)
@@ -166,10 +207,9 @@ def filter_results(items, type_, args):
     max_votes = getattr(args, 'max_votes', None)
     min_runtime = getattr(args, 'min_runtime', None)
     max_runtime = getattr(args, 'max_runtime', None)
-    kinds = {
-        normalize_kind(kind)
-        for kind in (getattr(args, 'kind', None) or [])
-    }
+    if kinds is None:
+        kinds = getattr(args, 'kind', None) or []
+    kinds = {normalize_kind(kind) for kind in kinds}
     genres = {
         str(genre).strip().casefold()
         for genre in (getattr(args, 'genre', None) or [])
@@ -385,17 +425,15 @@ def print_item(item, type_, urls):
 
 
 def search_item(args):
-    type_ = args.type
+    type_ = ITEM_TYPES[args.type][0]
     year = getattr(args, 'year', None)
     year_window = getattr(args, 'year_window', 0) or 0
-    kinds = [
-        normalize_kind(kind)
-        for kind in (getattr(args, 'kind', None) or [])
-    ]
     if type_ != 'movie' and has_movie_only_options(args):
         raise CLIError(
             'filters and sorting are only supported for movie searches'
         )
+    kinds = search_kinds(args.type, getattr(args, 'kind', None)) \
+        if type_ == 'movie' else None
 
     count = getattr(args, 'n', None) or DEFAULT_RESULT_SIZE
     connection = get_connection(args)
@@ -423,11 +461,13 @@ def search_item(args):
             items = connection.search_person(args.key, results=count)
 
         if type_ == 'movie':
-            items = filter_results(items, type_, args)
+            items = filter_results(items, type_, args, kinds)
             items = sort_results(items, type_, args)
 
         if not items:
-            filtered = type_ == 'movie' and has_movie_filters(args)
+            filtered = type_ == 'movie' and (
+                has_movie_filters(args) or bool(kinds)
+            )
             raise CLIError(
                 'no %s results found for %r%s' % (
                     type_, args.key,
@@ -444,18 +484,19 @@ def search_item(args):
 
 
 def get_item(args):
-    item_id = normalize_imdb_id(args.type, args.key)
+    type_ = ITEM_TYPES[args.type][0]
+    item_id = normalize_imdb_id(type_, args.key)
     connection = get_connection(args)
     try:
-        if args.type == 'movie':
+        if type_ == 'movie':
             item = connection.get_movie(item_id)
         else:
             item = connection.get_person(item_id)
         if not item:
             raise CLIError(
-                '%s with IMDb id %r was not found' % (args.type, args.key)
+                '%s with IMDb id %r was not found' % (type_, args.key)
             )
-        print_item(item, args.type, connection.urls)
+        print_item(item, type_, connection.urls)
     finally:
         connection.close()
 
@@ -494,6 +535,8 @@ def make_parser(prog='cinemagoer'):
             'search movie "love" --genre drama --max-rating 6 '
             '--sort votes\n'
             f'  {prog} --uri sqlite:///cinemagoer.db '
+            'search tvshow "the 4400" --first\n'
+            f'  {prog} --uri sqlite:///cinemagoer.db '
             'get movie tt0000009\n'
             f'  {prog} --uri sqlite:///cinemagoer.db '
             'get person nm0000001\n\n'
@@ -517,9 +560,10 @@ def make_parser(prog='cinemagoer'):
         description='Search by movie title or person name.',
     )
     command_search_parser.add_argument(
-        'type', type=normalize_item_type,
-        help='type of item to search for (movie/title or person/name)',
-        choices=['movie', 'person'],
+        'type', type=item_type_word, metavar=_ITEM_TYPE_METAVAR,
+        help='what to search for: movie (or title) for titles of any kind, '
+             'tvshow (or series) for TV series and mini series, short for '
+             'shorts, episode for TV episodes, person (or name) for people',
     )
     command_search_parser.add_argument('key', help='title or name of item to search for')
     command_search_parser.add_argument(
@@ -600,9 +644,9 @@ def make_parser(prog='cinemagoer'):
         ),
     )
     command_get_parser.add_argument(
-        'type', type=normalize_item_type,
-        help='type of item to retrieve (movie/title or person/name)',
-        choices=['movie', 'person'],
+        'type', type=item_type_word, metavar='{movie,person}',
+        help='type of item to retrieve: movie (or title, tvshow, series, '
+             'short, episode) for any title, person (or name) for people',
     )
     command_get_parser.add_argument(
         'key', help='IMDb id (digits or the appropriate tt/nm prefix)'
@@ -654,10 +698,17 @@ def main(argv=None):
             parser.error(
                 '--order asc cannot be used with --sort relevance'
             )
-        if arguments.type != 'movie' and has_movie_only_options(arguments):
-            parser.error(
-                'filters and sorting are only supported for movie searches'
-            )
+        if ITEM_TYPES[arguments.type][0] != 'movie':
+            if has_movie_only_options(arguments):
+                parser.error(
+                    'filters and sorting are only supported for movie '
+                    'searches'
+                )
+        else:
+            try:
+                search_kinds(arguments.type, arguments.kind)
+            except CLIError as exc:
+                parser.error(str(exc))
     try:
         arguments.func(arguments)
     except (CLIError, IMDbError) as exc:

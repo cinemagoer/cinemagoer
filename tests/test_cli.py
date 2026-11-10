@@ -160,7 +160,7 @@ def test_cli_search_uses_canonical_public_id():
 
     assert result.returncode == 0
     assert '  # IMDb id rating votes kind  title' in result.stdout
-    assert '  1 0000009    5.2   238 movie Miss Jerry (1894)' in result.stdout
+    assert '  1 0000009    5.3   240 movie Miss Jerry (1894)' in result.stdout
     assert result.stderr == ''
 
 

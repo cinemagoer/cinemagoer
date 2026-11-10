@@ -557,7 +557,7 @@ def build_title(title_dict, canonical=None, canonicalSeries=None,
     if decorated and kind in ('tv series', 'tv mini series'):
         title = '"%s"' % title
     if _doYear:
-        year = str(title_dict.get('year')) or '????'
+        year = str(title_dict.get('year') or '????')
         imdbIndex = title_dict.get('imdbIndex')
         if not ptdf:
             if imdbIndex and (canonical is None or canonical):

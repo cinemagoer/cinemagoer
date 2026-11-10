@@ -178,7 +178,8 @@ class IMDbS3AccessSystem(IMDbBase):
         if 'endYear' in data and data['endYear']:
             data['year'] += '-%s' % data['endYear']
         genres = data.get('genres') or ''
-        data['genres'] = split_array(genres.lower())
+        # split_array('') is [''], not an empty list.
+        data['genres'] = split_array(genres.lower()) if genres else []
         if 'runtimes' in data and data['runtimes']:
             data['runtimes'] = [data['runtimes']]
         self._clean(data, ('startYear', 'endYear', 'movieID', 't_soundex'))

@@ -559,3 +559,27 @@ def test_titles_that_are_only_an_article_can_be_searched(dataset_db, query):
         found = ia.search_movie(query)
 
     assert [m['title'].lower() for m in found] == [query.lower()]
+
+
+def test_partial_database_namesakes_are_ranked_by_votes(ia):
+    assert [movie.movieID for movie in ia.search_movie('Lost', results=3)] == ['0411008', '15048606', '0406942']
+
+
+def test_partial_database_alternative_title_competes_with_namesakes(ia):
+    movies = ia.search_movie('Love', results=3)
+
+    assert [movie.movieID for movie in movies] == ['1602620', '3774694', '4061080']
+    assert movies[0]['title'] == 'Amour'
+    assert [aka['title'] for aka in movies[0]['akas']] == ['Love']
+    assert 'akas' not in movies[1]
+
+
+def test_partial_database_filters_and_sort_apply_to_namesakes(ia):
+    by_year = ia.search_movie_advanced('Lost', title_types=['movie'], sort='year')
+    assert [movie.movieID for movie in by_year] == ['0406942', '15048606']
+
+    series = ia.search_movie_advanced('Love', title_types=['tv series'])
+    assert [movie.movieID for movie in series] == ['4061080']
+
+    in_year = ia.search_movie_advanced('Lost', year=2004)
+    assert [movie.movieID for movie in in_year] == ['0411008', '0406942']

@@ -122,9 +122,15 @@ contain and why. To rebuild the fixture from a dataset download::
    bin/s32cinemagoer.py /path/to/tsv.gz/files/partials/ \
        sqlite:///tests/partial.db
 
+``s3-reduce`` writes its output to a :file:`partials` directory inside the
+dataset directory. The checked-in fixture was built from the dataset snapshot
+of 2026-11-10.
+
 Ratings, vote counts, and the rows at the head of each file change between
 dataset snapshots, so tests that assert such values need to be reviewed after
-a rebuild.
+a rebuild. A listed title can also stop being an example of its case (a title
+without a year may gain one): check the comments in
+:file:`tests/partial-titles.txt` against the new data.
 
 
 .. _pytest: https://pytest.org/

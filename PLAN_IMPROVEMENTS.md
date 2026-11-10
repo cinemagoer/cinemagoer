@@ -67,13 +67,21 @@ Found and fixed while testing on the full database:
 - Searching a title that is only an article (`El`, `Les`) raised
   `ZeroDivisionError`.
 
+Fixture rebuild (2026-11-10): `tests/partial.db` was regenerated from the
+2026-11-10 dataset snapshot with `s3-reduce --titles tests/partial-titles.txt`
+(2,118 titles, 24 of them listed as complete records; the file grew from
+188 KB to 1.1 MB). `tt0055086` no longer lacks year, rating and runtime in
+that snapshot and was replaced by `tt0121158`; namesakes of "Lost" and "Love"
+were added. Tests that read the listed records were added to
+`test_search_get.py`, `test_search_ranking.py` and `test_s3_episodes.py`.
+The rebuild exposed two bugs, both fixed: a title without year printed as
+`Complica (None)` (now `(????)`), and a title without genres had
+`genres == ['']` (now the key is absent).
+
 Not done:
 
-- `tests/partial.db` was not regenerated. The source `*.tsv.gz` archives are
-  not on this machine, and a rebuild from a newer snapshot changes the vote
-  counts some tests assert. The command is in `docs/devel/test.rst`.
-- No SQLite import was timed, for the same reason; the swap is covered by
-  tests with small archives only.
+- No SQLite import of a full dataset was timed by this work; the swap is
+  covered by tests with small archives only.
 - Everything else in section 4: person filmography, batched lookups in
   `get_movie_main`, empty names in `Movie.summary()`, person-search columns
   and filters, `get movie --info episodes`, `db` subcommands, the metadata
@@ -91,6 +99,11 @@ New observations, not yet planned:
 - Episode search results have no `episode of`, so the CLI lists an episode as
   `Lost (2001)` without its series.
 - A series that started and ended in the same year prints as `2021-2021`.
+- `s3-reduce --episodes N` keeps the first N episodes in file (id) order, not
+  in season order: the fixture has 10 episodes of "The 4400" spread over
+  seasons 1 and 2.
+- `Movie.summary()` uses the canonical title (`4400, The: Pilot: Part 2`)
+  while listings use the plain one.
 - Correction to 4.6: `docs/devel/test.rst` is current; the "older Makefile/tox
   setups" remark in `CLAUDE.md` is what is stale.
 

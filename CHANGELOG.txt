@@ -45,6 +45,9 @@
   - find titles that have no soundex, such as "The 4400" or "$", whatever
     the capitalization of the query, and fix a crash when searching for a
     title that is only an article ("El", "Les")
+  - show a title without a year as ``Title (????)`` instead of
+    ``Title (None)``, and omit ``genres`` for titles that have none instead
+    of returning a list with an empty string
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

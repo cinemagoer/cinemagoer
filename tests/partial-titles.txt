@@ -28,8 +28,12 @@ tt0118799   # found through an alternative title ("La vita è bella")
 tt0211915   # accented primary title ("Amélie")
 tt0245429   # non-English original title ("Spirited Away")
 tt1602620   # "Amour", known as "Love": competes with titles named "Love"
+tt3774694   # movie named "Love" with fewer votes than "Amour"
+tt4061080   # tv series named "Love"
+tt15048606  # movie named "Lost": far fewer votes than the series
+tt0406942   # movie named "Lost" released the year the series began
 tt0045361   # two-letter title without soundex ("El")
 tt0068152   # title without letters ("$")
 
 # Missing data
-tt0055086   # movie without year, rating or runtime
+tt0121158   # movie without year, rating, runtime or genres

@@ -101,3 +101,21 @@ def test_episode_titles_years_ratings_and_duplicate_numbers(tmp_path):
     special = series['episodes']['unknown season']['tt0000102']
     assert special['title'] == 'Special'
     assert special['year'] == '2021'
+
+
+def test_listed_series_keeps_episodes_with_complete_records(ia):
+    series = ia.get_movie('0389564', info=['episodes'])
+
+    assert series['number of episodes'] == 10
+    assert sortedSeasons(series) == [1, 2]
+    pilot = series['episodes'][1][1]
+    assert pilot.movieID == '0502803'
+    assert pilot['title'] == 'Pilot: Part 2'
+    assert pilot['year'] == '2004'
+    assert pilot['long imdb title'] == 'The 4400: Pilot: Part 2 (2004)'
+
+    fetched = ia.get_movie('0502803')
+    assert fetched['episode of'].movieID == '0389564'
+    assert fetched['episode of']['title'] == 'The 4400'
+    assert fetched['cast'][0]['name'] == 'Joel Gretsch'
+    assert fetched['rating'] > 0

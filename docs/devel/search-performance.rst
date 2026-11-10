@@ -14,7 +14,16 @@ title/year behavior, filters, reversed-name matching, Python ranking, and the
 caller's final result limit are therefore retained.  Searches without a usable
 soundex retain their separate 100-row exact-match limit.
 
-The relevance scorer itself is unchanged.  For a soundex collision group
+Before ranking, the kind, year, and rating data of the pooled candidates are
+loaded with batched lookups (title basics for AKA-only matches, ratings for
+every candidate), so AKA matches rank with their real kind and the number of
+votes can order equally similar titles.  Among titles with the same
+similarity score the order is: more votes first, then the kind weight
+(``movie`` before ``tv movie``, series, specials, shorts, and episodes), then
+titles with a known year.  A title that is more similar to the query always
+ranks before a more popular but less similar one.
+
+The similarity scorer itself is unchanged.  For a soundex collision group
 larger than its pool, fuzzy rows beyond the bounded database prefix are no
 longer scored; exact variants are selected separately so they cannot be hidden
 in that tail.

@@ -483,29 +483,25 @@ class IMDbS3AccessSystem(IMDbBase):
             ]
             title_rows += aka_rows
 
-            ranked = scan_titles(title_rows, search_title)
-            if results:
-                ranked = ranked[:results]
-            missing_basics = [
-                movie_id for _, (movie_id, data) in ranked
+            # Rank on complete data: AKA rows carry no kind or year, and
+            # votes break ties between equally similar titles.
+            missing_basics = {
+                movie_id for movie_id, data in title_rows
                 if 'kind' not in data
-            ]
+            }
             if missing_basics:
                 basics = self._adapter.get_titles(missing_basics)
-                for _, (movie_id, data) in ranked:
+                for movie_id, data in title_rows:
                     basic = basics.get(movie_id)
-                    if not basic:
+                    if not basic or 'kind' in data:
                         continue
                     for key, value in self._normalize_title_data(
-                            dict(basic)).items():
+                            basic).items():
                         data.setdefault(key, value)
-            for _, (movie_id, data) in ranked:
-                # Storage details of AKA rows are not public data.
-                self._clean(data, ('movieID', 't_soundex'))
             ratings = self._adapter.get_ratings(
-                movie_id for _, (movie_id, _) in ranked
+                {movie_id for movie_id, _ in title_rows}
             )
-            for _, (movie_id, data) in ranked:
+            for movie_id, data in title_rows:
                 rating_data = ratings.get(movie_id)
                 if rating_data:
                     data.update(self._clean(
@@ -514,6 +510,13 @@ class IMDbS3AccessSystem(IMDbBase):
                         ),
                         ('movieID',),
                     ))
+
+            ranked = scan_titles(title_rows, search_title)
+            if results:
+                ranked = ranked[:results]
+            for _, (movie_id, data) in ranked:
+                # Storage details of AKA rows are not public data.
+                self._clean(data, ('movieID', 't_soundex'))
             return [item[1] for item in ranked]
 
         if search_year is not None:

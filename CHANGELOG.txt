@@ -26,6 +26,9 @@
   - support explicit start-year and year-window bounds in advanced title
     searches as bounded SQL filters
 
+  - rank equally similar titles by number of votes, so the best-known title
+    of a given name comes first, and rank titles matched through an AKA with
+    their real kind, year, and votes (#573)
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

@@ -310,3 +310,62 @@ def test_raw_stored_kinds_are_exposed_filtered_and_ranked_as_public(
             )
             assert [m.movieID for m in only] == ['0000002']
         assert ia.get_movie('3')['kind'] == 'video movie'
+
+
+def test_votes_order_equally_similar_titles_before_kind_and_year():
+    candidates = [
+        (1, {'title': 'Lost', 'kind': 'movie', 'year': '2004', 'votes': 1900}),
+        (2, {'title': 'Lost', 'kind': 'tv series', 'year': '2004',
+             'votes': 680000}),
+        (3, {'title': 'Lost', 'kind': 'movie', 'year': '1983'}),
+        (4, {'title': 'Lost', 'kind': 'short', 'year': '1992'}),
+        (5, {'title': 'Lost', 'kind': 'movie'}),
+        # A closer title still wins over a more popular, less similar one.
+        (6, {'title': 'Lost Highway', 'kind': 'movie', 'year': '1997',
+             'votes': 900000}),
+    ]
+
+    ranked = scan_titles(candidates, 'Lost')
+
+    assert [item[1][0] for item in ranked[:5]] == [2, 1, 3, 5, 4]
+    assert 6 not in [item[1][0] for item in ranked[:5]]
+
+
+@pytest.mark.parametrize('scheme', ['sqlite', 'sqlite+pysqlite'])
+def test_search_ranks_popular_and_aka_matched_titles_first(
+        dataset_db, scheme):
+    if scheme != 'sqlite':
+        pytest.importorskip('sqlalchemy')
+    uri = dataset_db(
+        title_basics=[
+            {'tconst': 1, 'primaryTitle': 'La vita è bella',
+             'startYear': 1943},
+            {'tconst': 2, 'primaryTitle': 'La vita è bella',
+             'startYear': 1979},
+            {'tconst': 3, 'primaryTitle': 'Life Is Beautiful',
+             'startYear': 1997},
+            {'tconst': 4, 'primaryTitle': 'La vita è bella',
+             'titleType': 'short', 'startYear': 2001},
+        ],
+        title_akas=[
+            {'titleId': 3, 'ordering': 1, 'title': 'La vita è bella'},
+        ],
+        title_ratings=[
+            {'tconst': 1, 'averageRating': 6.7, 'numVotes': 155},
+            {'tconst': 2, 'averageRating': 6.4, 'numVotes': 221},
+            {'tconst': 3, 'averageRating': 8.6, 'numVotes': 820926},
+        ],
+    ).replace('sqlite:', scheme + ':', 1)
+
+    with Cinemagoer('s3', uri=uri) as ia:
+        found = ia.search_movie('La vita è bella')
+        limited = ia.search_movie('La vita è bella', results=1)
+
+    assert [m.movieID for m in found] == [
+        '0000003', '0000002', '0000001', '0000004',
+    ]
+    assert [m.movieID for m in limited] == ['0000003']
+    assert found[0]['kind'] == 'movie'
+    assert found[0]['votes'] == 820926
+    assert 'movieID' not in found[0].data
+    assert 't_soundex' not in found[0].data

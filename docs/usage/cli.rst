@@ -128,7 +128,8 @@ The sort options are:
 
 ``--sort {relevance,year,title,rating,votes}``
   Select the sort key. The default is ``relevance``, which preserves the
-  search engine's similarity ranking.
+  search engine's ranking: similarity to the query first, then the number of
+  votes among equally similar titles.
 
 ``--order {asc,desc}``
   Select the sort direction. The default is ascending for ``year`` and

@@ -383,7 +383,14 @@ def scan_titles(titles_list, title, results=0, ro_threshold=RO_THRESHOLD):
     def _sort_score(t_data):
         kind = normalize_kind(t_data.get('kind'))
         year = t_data.get('year')
+        try:
+            votes = int(t_data.get('votes') or 0)
+        except (TypeError, ValueError):
+            votes = 0
+        # Among equally similar titles popularity is the strongest signal;
+        # kind and a known year only order titles with the same votes.
         return (
+            votes,
             KIND_SCORES.get(kind, 0),
             1 if year not in (None, '', 'None') else 0,
         )

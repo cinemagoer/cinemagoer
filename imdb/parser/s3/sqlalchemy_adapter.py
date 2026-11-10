@@ -157,12 +157,16 @@ class SQLAlchemyAdapter:
         if not ids or not self.table_exists('title_basics'):
             return {}
         table = self._table('title_basics')
-        rows = self._fetchall(
-            sqlalchemy.select(table).where(
-                self._column(table, 'tconst').in_(ids)
+        found = {}
+        # Stay below the bound-parameter limit of every supported dialect.
+        for start in range(0, len(ids), 900):
+            rows = self._fetchall(
+                sqlalchemy.select(table).where(
+                    self._column(table, 'tconst').in_(ids[start:start + 900])
+                )
             )
-        )
-        return {row['tconst']: row for row in rows}
+            found.update((row['tconst'], row) for row in rows)
+        return found
 
     def get_ratings(self, movie_ids):
         """Return rating rows keyed by title id for the given movie ids."""
@@ -173,12 +177,16 @@ class SQLAlchemyAdapter:
         if not ids or not self.table_exists('title_ratings'):
             return {}
         table = self._table('title_ratings')
-        rows = self._fetchall(
-            sqlalchemy.select(table).where(
-                self._column(table, 'tconst').in_(ids)
+        found = {}
+        # Stay below the bound-parameter limit of every supported dialect.
+        for start in range(0, len(ids), 900):
+            rows = self._fetchall(
+                sqlalchemy.select(table).where(
+                    self._column(table, 'tconst').in_(ids[start:start + 900])
+                )
             )
-        )
-        return {row['tconst']: row for row in rows}
+            found.update((row['tconst'], row) for row in rows)
+        return found
 
     def episode_rows(self, parent_id):
         te = self._table('title_episode')

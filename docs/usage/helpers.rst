@@ -15,6 +15,13 @@ These helpers operate directly on data returned by the S3 backend:
   retrieves it from the configured dataset database. Character and company
   URLs are rejected because the backend does not implement standalone
   character or company retrieval.
+- :func:`imdb.helpers.toDict` converts a movie, person, or any structure
+  containing them (such as a list of search results or the ``episodes``
+  dictionary) to plain data for :func:`json.dumps`. Nested containers beyond
+  the requested ``depth`` are reduced to references::
+
+     json.dumps(toDict(ia.get_movie('0133093')), ensure_ascii=False)
+
 - :func:`imdb.helpers.sortedSeasons` and
   :func:`imdb.helpers.sortedEpisodes` order the episode structure returned by
   the ``episodes`` infoset.

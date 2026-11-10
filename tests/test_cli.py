@@ -1,5 +1,6 @@
 import pytest
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -777,3 +778,86 @@ def test_cli_rejects_unknown_item_type():
 
     assert result.returncode == 2
     assert "invalid choice: 'company'" in result.stderr
+
+
+def test_cli_json_search_matches_the_text_listing():
+    arguments = ('search', 'movie', 'Miss Jerry', '-n', '3')
+    text = run_cli(*arguments)
+    result = run_cli(*arguments, '--format', 'json')
+
+    assert result.returncode == 0
+    document = json.loads(result.stdout)
+    assert document['type'] == 'movie'
+    assert document['query'] == 'Miss Jerry'
+    assert [item['movieID'] for item in document['results']] == [
+        line.split()[1] for line in text.stdout.splitlines()[2:]
+    ]
+    first = document['results'][0]
+    assert first['imdbID'] == 'tt0000009'
+    assert first['kind'] == 'movie'
+    assert first['long imdb title'] == 'Miss Jerry (1894)'
+    assert first['url'] == 'https://www.imdb.com/title/tt0000009/'
+
+
+def test_cli_json_person_search_lists_known_for_references(dataset_db):
+    uri = dataset_db(
+        name_basics=[{
+            'nconst': 5, 'primaryName': 'Ann Actor', 'birthYear': 1950,
+            'knownForTitles': '1,99',
+        }],
+        title_basics=[{'tconst': 1, 'primaryTitle': 'Kindred',
+                       'startYear': 2001}],
+    )
+
+    result = run_cli('search', 'name', 'Ann Actor', '--format', 'json',
+                     uri=uri)
+
+    assert json.loads(result.stdout) == {
+        'type': 'person',
+        'query': 'Ann Actor',
+        'results': [{
+            'personID': '0000005',
+            'imdbID': 'nm0000005',
+            'name': 'Ann Actor',
+            'birth date': 1950,
+            'known for': [{
+                'movieID': '0000001', 'imdbID': 'tt0000001',
+                'title': 'Kindred', 'year': '2001', 'kind': 'movie',
+            }],
+            'url': 'https://www.imdb.com/name/nm0000005/',
+        }],
+    }
+
+
+@pytest.mark.parametrize(
+    'arguments',
+    [
+        ('get', 'movie', 'tt0000009'),
+        ('search', 'movie', 'Miss Jerry', '--first'),
+    ],
+)
+def test_cli_json_single_item_is_one_object(arguments):
+    result = run_cli(*arguments, '--format', 'json')
+
+    assert result.returncode == 0
+    document = json.loads(result.stdout)
+    assert document['imdbID'] == 'tt0000009'
+    assert document['url'] == 'https://www.imdb.com/title/tt0000009/'
+    assert isinstance(document['cast'], list)
+
+
+def test_cli_json_search_without_results_prints_empty_list_and_fails():
+    result = run_cli('search', 'movie', 'zzzqqq', '--format', 'json')
+
+    assert result.returncode == 1
+    assert json.loads(result.stdout) == {
+        'type': 'movie', 'query': 'zzzqqq', 'results': [],
+    }
+    assert 'no movie results found' in result.stderr
+
+
+def test_cli_json_get_failure_prints_nothing_on_stdout():
+    result = run_cli('get', 'movie', 'tt9999999', '--format', 'json')
+
+    assert result.returncode == 1
+    assert result.stdout == ''

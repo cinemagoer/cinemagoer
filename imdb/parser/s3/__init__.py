@@ -166,6 +166,9 @@ class IMDbS3AccessSystem(IMDbBase):
         data = self._rename('title_basics', dict(row_data))
         if data.get('kind'):
             data['kind'] = normalize_kind(data['kind'])
+        if data.get('adult') is not None:
+            # SQLite stores booleans as integers.
+            data['adult'] = bool(data['adult'])
         data['year'] = str(data.get('startYear') or '')
         if 'endYear' in data and data['endYear']:
             data['year'] += '-%s' % data['endYear']
@@ -173,7 +176,7 @@ class IMDbS3AccessSystem(IMDbBase):
         data['genres'] = split_array(genres.lower())
         if 'runtimes' in data and data['runtimes']:
             data['runtimes'] = [data['runtimes']]
-        self._clean(data, ('startYear', 'endYear', 'movieID'))
+        self._clean(data, ('startYear', 'endYear', 'movieID', 't_soundex'))
         return data
 
     def _base_title_info(self, movieID, movies_cache=None, persons_cache=None):
@@ -496,6 +499,9 @@ class IMDbS3AccessSystem(IMDbBase):
                     for key, value in self._normalize_title_data(
                             dict(basic)).items():
                         data.setdefault(key, value)
+            for _, (movie_id, data) in ranked:
+                # Storage details of AKA rows are not public data.
+                self._clean(data, ('movieID', 't_soundex'))
             ratings = self._adapter.get_ratings(
                 movie_id for _, (movie_id, _) in ranked
             )
@@ -546,14 +552,45 @@ class IMDbS3AccessSystem(IMDbBase):
             normalizeName(name),
         )))
         candidate_limit = search_candidate_limit(results)
-        results = self._adapter.search_people(
+        found = self._adapter.search_people(
             query_soundexes,
             candidate_limit=candidate_limit,
             exact_names=exact_names,
         )
-        results = [(x['nconst'], self._clean(self._rename('name_basics', dict(x)),
-                                             ('ns_soundex', 'sn_soundex', 's_soundex')))
-                   for x in results]
-        results = scan_names(results, name)
-        results = [x[1] for x in results]
-        return results
+        found = [
+            (row['nconst'], self._clean(
+                self._rename('name_basics', dict(row)),
+                ('ns_soundex', 'sn_soundex', 's_soundex', 'personID'),
+            ))
+            for row in found
+        ]
+        ranked = [item[1] for item in scan_names(found, name)]
+        if results:
+            ranked = ranked[:results]
+        # Expose 'known for' as Movie objects, like get_person does, with a
+        # single title lookup for the whole result page.
+        known_for = {
+            person_id: [
+                int(movie_id)
+                for movie_id in split_array(data.get('known for') or '')
+                if movie_id
+            ]
+            for person_id, data in ranked
+        }
+        titles = self._adapter.get_titles(
+            movie_id for ids in known_for.values() for movie_id in ids
+        )
+        for person_id, data in ranked:
+            movies = [
+                Movie(
+                    movieID=self._normalize_movieID(movie_id),
+                    data=self._normalize_title_data(titles[movie_id]),
+                    accessSystem=self.accessSystem,
+                )
+                for movie_id in known_for[person_id] if movie_id in titles
+            ]
+            if movies:
+                data['known for'] = movies
+            else:
+                data.pop('known for', None)
+        return ranked

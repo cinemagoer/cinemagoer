@@ -166,6 +166,59 @@ listings also have a ``kind`` column (``movie``, ``tv series``, ``episode``,
   === ======= ====== ===== ===== =====
     1 0000009    5.2   238 movie Miss Jerry (1894)
 
+JSON output
+-----------
+
+``search`` and ``get`` accept ``--format json`` to print one JSON document on
+standard output instead of the text listing or summary, for use in scripts::
+
+  cinemagoer --uri sqlite:///cinemagoer.db \
+      search movie "the matrix" --kind movie --sort votes --format json \
+      | jq -r '.results[0].imdbID'
+
+A search prints an object with the canonical item ``type`` (``movie`` or
+``person``), the ``query`` and the ``results`` list, in the same order and
+with the same ``-n`` limit as the text listing:
+
+.. code-block:: json
+
+   {
+     "type": "movie",
+     "query": "Miss Jerry",
+     "results": [
+       {
+         "movieID": "0000009",
+         "imdbID": "tt0000009",
+         "genres": ["romance"],
+         "kind": "movie",
+         "title": "Miss Jerry",
+         "original title": "Miss Jerry",
+         "adult": false,
+         "runtimes": [45],
+         "year": "1894",
+         "rating": 5.2,
+         "votes": 238,
+         "long imdb title": "Miss Jerry (1894)",
+         "url": "https://www.imdb.com/title/tt0000009/"
+       }
+     ]
+   }
+
+``get`` and ``search ... --first`` print a single object for the item, with
+all its retrieved data. Field names are the public data keys of the library,
+spaces included. People inside a movie (``cast``, ``director``, ...) and
+movies inside a person (``known for``) are references with their IDs and
+name or title; a cast member also has ``currentRole`` and ``billingPos``. The
+objects are produced by :func:`imdb.helpers.toDict`, which is available to
+Python callers too.
+
+Fields that have no value in the dataset are omitted rather than set to
+``null``. Exit statuses and error messages are the same as for the text
+format: errors go to standard error only. A search without results still
+exits with status ``1``, after printing a document with an empty ``results``
+list so that standard output can always be parsed; a failed ``get`` prints
+nothing on standard output.
+
 Exit status
 -----------
 

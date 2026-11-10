@@ -39,6 +39,12 @@
     and ``analyze_title`` still parses it (#576)
   - show a ``kind`` column in CLI movie listings and a ``Kind`` line in movie
     summaries (#576)
+  - add ``--format json`` to the ``search`` and ``get`` CLI commands, and the
+    ``imdb.helpers.toDict`` function that produces the same JSON-ready data
+    for library callers (#574)
+  - return ``known for`` as Movie objects from person searches, as person
+    retrieval does, and stop leaking internal ``movieID``, ``personID``, and
+    soundex values into search result data; ``adult`` is a boolean
   - add ``--year``, ``--year-window``, ``--kind``, ``--genre``,
     ``--min-rating``, ``--max-rating``, ``--min-votes``, ``--max-votes``,
     ``--min-runtime``, and ``--max-runtime`` filters plus ``--sort`` and

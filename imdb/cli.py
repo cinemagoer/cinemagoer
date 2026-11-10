@@ -18,6 +18,7 @@
 This module provides the command line interface for Cinemagoer.
 """
 
+import json
 import os
 import re
 import sys
@@ -28,10 +29,12 @@ from argparse import (
 )
 
 from imdb import VERSION, IMDb, IMDbError
+from imdb.helpers import toDict
 from imdb.parser.s3.utils import normalize_kind
 from imdb.utils import analyze_title
 
 DEFAULT_RESULT_SIZE = 20
+OUTPUT_FORMATS = ('text', 'json')
 EXIT_ERROR = 1
 ID_PREFIX = {'movie': 'tt', 'person': 'nm'}
 SORT_FIELDS = ('relevance', 'year', 'title', 'rating', 'votes')
@@ -424,6 +427,17 @@ def print_item(item, type_, urls):
     print('IMDb page: %s' % (urls[type_ + '_main'] % imdb_id))
 
 
+def item_document(item, type_, urls):
+    """Return an item as JSON-ready data, with its IMDb page URL."""
+    document = toDict(item)
+    document['url'] = urls[type_ + '_main'] % getattr(item, type_ + 'ID')
+    return document
+
+
+def print_json(document):
+    print(json.dumps(document, ensure_ascii=False, indent=2))
+
+
 def search_item(args):
     type_ = ITEM_TYPES[args.type][0]
     year = getattr(args, 'year', None)
@@ -464,7 +478,14 @@ def search_item(args):
             items = filter_results(items, type_, args, kinds)
             items = sort_results(items, type_, args)
 
+        as_json = getattr(args, 'format', 'text') == 'json'
+        first = getattr(args, 'first', False)
         if not items:
+            if as_json and not first:
+                # Keep standard output parseable when nothing matches.
+                print_json({
+                    'type': type_, 'query': args.key, 'results': [],
+                })
             filtered = type_ == 'movie' and (
                 has_movie_filters(args) or bool(kinds)
             )
@@ -474,9 +495,21 @@ def search_item(args):
                     ' matching the filters' if filtered else '',
                 )
             )
-        if getattr(args, 'first', False):
+        if first:
             connection.update(items[0])
-            print_item(items[0], type_, connection.urls)
+            if as_json:
+                print_json(item_document(items[0], type_, connection.urls))
+            else:
+                print_item(items[0], type_, connection.urls)
+        elif as_json:
+            print_json({
+                'type': type_,
+                'query': args.key,
+                'results': [
+                    item_document(item, type_, connection.urls)
+                    for item in items[:count]
+                ],
+            })
         else:
             list_results(items, type_=type_, n=count)
     finally:
@@ -496,9 +529,20 @@ def get_item(args):
             raise CLIError(
                 '%s with IMDb id %r was not found' % (type_, args.key)
             )
-        print_item(item, type_, connection.urls)
+        if getattr(args, 'format', 'text') == 'json':
+            print_json(item_document(item, type_, connection.urls))
+        else:
+            print_item(item, type_, connection.urls)
     finally:
         connection.close()
+
+
+def add_format_option(command_parser):
+    command_parser.add_argument(
+        '--format', choices=OUTPUT_FORMATS, default='text',
+        help='output format (default: text); json prints one JSON document '
+             'on standard output',
+    )
 
 
 class CommandParser(ArgumentParser):
@@ -539,7 +583,9 @@ def make_parser(prog='cinemagoer'):
             f'  {prog} --uri sqlite:///cinemagoer.db '
             'get movie tt0000009\n'
             f'  {prog} --uri sqlite:///cinemagoer.db '
-            'get person nm0000001\n\n'
+            'get person nm0000001\n'
+            f'  {prog} --uri sqlite:///cinemagoer.db '
+            'search movie "the matrix" --format json\n\n'
             f'Use "{prog} help COMMAND" or "{prog} COMMAND --help" '
             f'or "{prog} COMMAND help" for command details.'
         ),
@@ -571,6 +617,7 @@ def make_parser(prog='cinemagoer'):
         help='maximum results to consider (default: 20)'
     )
     command_search_parser.add_argument('--first', action='store_true', help='display the full summary of the first result after filtering and sorting')
+    add_format_option(command_search_parser)
 
     filter_options = command_search_parser.add_argument_group(
         'movie filters',
@@ -651,6 +698,7 @@ def make_parser(prog='cinemagoer'):
     command_get_parser.add_argument(
         'key', help='IMDb id (digits or the appropriate tt/nm prefix)'
     )
+    add_format_option(command_get_parser)
     command_get_parser.set_defaults(func=get_item)
 
     help_topics = {

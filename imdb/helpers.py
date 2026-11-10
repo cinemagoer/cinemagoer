@@ -341,6 +341,73 @@ def get_byURL(url, info=None, args=None, kwds=None):
     return None
 
 
+_DICT_ID_PREFIX = {'movieID': 'tt', 'personID': 'nm'}
+# Data keys kept when a nested container is reduced to a reference.
+_DICT_COMPACT_KEYS = (
+    'title', 'name', 'year', 'kind', 'seasonNr', 'episodeNr',
+    'rating', 'votes',
+)
+
+
+def _roleNames(role):
+    """Return the name(s) of a currentRole as a string, a list or None."""
+    if isinstance(role, (list, tuple)):
+        names = [name for name in (_roleNames(item) for item in role) if name]
+        return names or None
+    if isinstance(role, (Character, Person)):
+        return role.get('name') or None
+    return role or None
+
+
+def toDict(item, depth=1):
+    """Return *item* as plain data that :func:`json.dumps` can serialize.
+
+    A Movie, Person, Character or Company becomes a dictionary with its ID
+    (and, for movies and people, the prefixed ``imdbID``), its data under the
+    usual public keys and, for a movie, its ``long imdb title``.  A person's
+    ``currentRole``, ``notes`` and ``billingPos`` are included when set.
+
+    *depth* is the number of container levels expanded in full.  Deeper
+    containers are reduced to a reference with their ID, title or name and
+    a few identifying keys; this also stops a movie's people from dragging
+    in their own movies.  Dictionary keys are converted to strings, so the
+    ``episodes`` structure can be serialized as well.
+    """
+    if isinstance(item, (Movie, Person, Character, Company)):
+        id_name = '%sID' % item.__class__.__name__.lower()
+        item_id = item.getID()
+        result = {id_name: item_id}
+        prefix = _DICT_ID_PREFIX.get(id_name)
+        if prefix and isinstance(item_id, str) and item_id.isdigit():
+            result['imdbID'] = prefix + item_id
+        if depth > 0:
+            for key, value in item.data.items():
+                if key != id_name:
+                    result[key] = toDict(value, depth - 1)
+            if isinstance(item, Movie) and 'title' in item.data:
+                result['long imdb title'] = item['long imdb title']
+        else:
+            for key in _DICT_COMPACT_KEYS:
+                if item.data.get(key) not in (None, ''):
+                    result[key] = toDict(item.data[key], 0)
+        role = _roleNames(item.currentRole)
+        if role:
+            result['currentRole'] = role
+        if item.notes:
+            result['notes'] = item.notes
+        billing_pos = getattr(item, 'billingPos', None)
+        if billing_pos is not None:
+            result['billingPos'] = billing_pos
+        return result
+    if isinstance(item, dict):
+        return {str(key): toDict(value, depth) for key, value in item.items()}
+    if isinstance(item, (list, tuple, set, frozenset)):
+        return [toDict(value, depth) for value in item]
+    if item is None or isinstance(item, (str, int, float, bool)):
+        return item
+    return str(item)
+
+
 def keyToXML(key):
     """Return a key (the ones used to access information in Movie and
     other classes instances) converted to the style of the XML output."""

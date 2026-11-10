@@ -1,5 +1,6 @@
 import pytest
 
+import json
 from pathlib import Path
 
 import imdb.helpers as helpers
@@ -15,6 +16,7 @@ from imdb.helpers import (
     makeTextNotes,
     resizeImage,
     sortAKAsBySimilarity,
+    toDict,
 )
 from imdb.Movie import Movie
 from imdb.Person import Person
@@ -237,3 +239,68 @@ def test_same_title_comparison_still_distinguishes_kinds():
     assert series['long imdb title'] == movie['long imdb title']
     assert not series.isSameTitle(movie)
     assert series.isSameTitle(Movie(data=dict(series.data)))
+
+
+def test_to_dict_expands_one_level_and_references_nested_containers():
+    known = Movie(movieID='0000002', data={
+        'title': 'Other', 'year': '1990', 'kind': 'movie', 'genres': ['x'],
+    })
+    actor = Person(
+        personID='0000007', data={'name': 'Ann Actor', 'known for': [known]},
+        currentRole=['Hero', 'Villain'], billingPos=1, notes='uncredited',
+    )
+    movie = Movie(movieID='0000001', data={
+        'title': 'Main', 'year': '1999', 'kind': 'tv series',
+        'cast': [actor], 'rating': 7.5,
+    })
+
+    data = toDict(movie)
+
+    assert data == {
+        'movieID': '0000001',
+        'imdbID': 'tt0000001',
+        'title': 'Main',
+        'year': '1999',
+        'kind': 'tv series',
+        'cast': [{
+            'personID': '0000007',
+            'imdbID': 'nm0000007',
+            'name': 'Ann Actor',
+            'currentRole': ['Hero', 'Villain'],
+            'notes': 'uncredited',
+            'billingPos': 1,
+        }],
+        'rating': 7.5,
+        'long imdb title': 'Main (1999)',
+    }
+    assert json.loads(json.dumps(data)) == data
+    nested = toDict(movie, depth=2)['cast'][0]['known for']
+    assert nested == [{
+        'movieID': '0000002', 'imdbID': 'tt0000002',
+        'title': 'Other', 'year': '1990', 'kind': 'movie',
+    }]
+
+
+def test_to_dict_serializes_episode_structure_with_string_keys():
+    episode = Movie(movieID='0000003', data={
+        'title': 'Ep', 'kind': 'episode', 'seasonNr': 1, 'episodeNr': 2,
+        'rating': 8.0, 'votes': 10, 'genres': ['drama'],
+    })
+    series = Movie(movieID='0000001', data={
+        'title': 'Main', 'episodes': {1: {2: episode}},
+    })
+
+    assert toDict(series)['episodes'] == {'1': {'2': {
+        'movieID': '0000003', 'imdbID': 'tt0000003', 'title': 'Ep',
+        'kind': 'episode', 'seasonNr': 1, 'episodeNr': 2,
+        'rating': 8.0, 'votes': 10,
+    }}}
+
+
+def test_to_dict_of_retrieved_movie_and_person_is_json_serializable(ia):
+    movie = ia.get_movie('9', info=['main', 'episodes'])
+    person = ia.get_person('1')
+
+    assert toDict(movie)['imdbID'] == 'tt0000009'
+    assert toDict(person)['imdbID'] == 'nm0000001'
+    json.dumps([toDict(movie, depth=3), toDict(person, depth=3)])

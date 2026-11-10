@@ -4,8 +4,8 @@ Written 2026-11-10 against `master` at `66abe6d` (version `2026.11.03`).
 Baseline at that commit: `uv run pytest` → 213 passed, 1 skipped.
 
 This document plans the open GitHub issues of type "Feature" and records other
-improvements found while reading the code and documentation. Nothing here has
-been implemented.
+improvements found while reading the code and documentation. Section 0 records
+what has been implemented since; sections 1 to 5 are the plan as approved.
 
 Statements are marked where they are not direct observations:
 
@@ -13,6 +13,86 @@ Statements are marked where they are not direct observations:
 - **Derived**: follows from the source, but not reproduced on a full dataset
   database (none was available; `CINEMAGOER_S3_URI` was unset).
 - **Unverified**: needs measurement or an external check before acting.
+
+## 0. Status on 2026-11-10
+
+Decisions taken by the maintainer on 2026-11-10: section 5 items 1 and 2 as
+recommended; item 3 `--format`; item 4 accepted; item 5 replace the file.
+
+Implemented on `master`, not pushed (`66abe6d..48495b4`). Checks at
+`48495b4`: `uv run pytest` 296 passed, 1 skipped (267 passed without
+SQLAlchemy); coverage 76%; Ruff clean; Sphinx `-W` clean; sdist and wheel
+verified with `tools/verify_distributions.py`. Search behaviour was also
+checked by hand on a full 2026-08-25 SQLite database, on both adapters.
+
+| Plan item | Commit | Notes |
+| --- | --- | --- |
+| 2.1 canonical kinds | `c923980` | Confirmed on the full database: `tvMovie` 155,801 rows, `video` 330,527, `tvPilot` 1 |
+| 2.2 #576 | `218d095`, `6f0432d` | `isSameTitle` still compares the decorated form, so kinds stay distinct |
+| 2.4 a #573 presets | `36efcbc` | Also added `episode`; type words are case-insensitive |
+| 2.3 #574 | `2d2471e` | `--format {text,json}`; `imdb.helpers.toDict` |
+| 2.4 b #573 ranking | `1064f10` | See deviation 1 |
+| 2.4 c #573 filters | `ba95f56` | See deviations 2 and 3 |
+| 4.4 SQLite import swap | `e983f91` | Build file is `<database>.importing` |
+| 4.5 fixture tooling | `459466b` | `s3-reduce --titles`, `tests/partial-titles.txt`, `dataset_db` test fixture |
+| 4.2 no-soundex lookup, 4.6 README | `48495b4` | See below |
+
+(Commit hashes are abbreviated; check `git log` if history is rewritten.)
+
+Deviations from the plan as written, all visible to users:
+
+1. *Ranking.* Votes are compared before the kind weight, not after it.
+   With the planned order, `search movie lost` listed three films before the
+   series with 680,114 votes. Similarity still comes first.
+2. *AKA matches.* A title found through an alternative title is now reported
+   under its primary title, with the matched alternative title as its single
+   `akas` entry; the CLI prints `Amour (2012) [aka Love]`. Before, `title` was
+   the alternative title, which made unrelated-looking rows and wrong JSON.
+   `tests/test_search_get.py::test_search_aka_results_include_base_title_fields`
+   was changed accordingly. AKA matches are also ranked with their real kind,
+   year and votes, which they previously lacked at ranking time.
+3. *Sorting.* `sort`/`sort_dir` reorder the `results` most relevant titles
+   that pass the filters. Sorting the whole candidate pool was rejected: the
+   pool holds every title with similarity ≥ 0.6, so a votes sort would put
+   loosely similar blockbusters first.
+4. *Search result data.* Person search results carry `known for` as `Movie`
+   objects (one batched lookup); `movieID`, `personID` and soundex values no
+   longer leak into result data; `adult` is a boolean.
+
+Found and fixed while testing on the full database:
+
+- A title without soundex (`The 4400`, `$`) was only found with the exact
+  stored capitalization. The lookup now tries the usual capitalizations
+  through the title index.
+- Searching a title that is only an article (`El`, `Les`) raised
+  `ZeroDivisionError`.
+
+Not done:
+
+- `tests/partial.db` was not regenerated. The source `*.tsv.gz` archives are
+  not on this machine, and a rebuild from a newer snapshot changes the vote
+  counts some tests assert. The command is in `docs/devel/test.rst`.
+- No SQLite import was timed, for the same reason; the swap is covered by
+  tests with small archives only.
+- Everything else in section 4: person filmography, batched lookups in
+  `get_movie_main`, empty names in `Movie.summary()`, person-search columns
+  and filters, `get movie --info episodes`, `db` subcommands, the metadata
+  table, non-Latin search, the remaining documentation items.
+- GitHub: nothing was closed or commented. #576 and #574 are fixed by the
+  commits above; #573 can be closed; #557 is already resolved.
+
+New observations, not yet planned:
+
+- `get_movie` exposes the principal categories `casting_director` and
+  `production_designer` with their raw underscore spelling; the other keys
+  use spaces.
+- `primary profession` is a comma-separated string, not a list.
+- A director's `notes` is the literal job text (`director`), which is noise.
+- Episode search results have no `episode of`, so the CLI lists an episode as
+  `Lost (2001)` without its series.
+- A series that started and ended in the same year prints as `2021-2021`.
+- Correction to 4.6: `docs/devel/test.rst` is current; the "older Makefile/tox
+  setups" remark in `CLAUDE.md` is what is stale.
 
 ## 1. Project goals used to judge the work
 

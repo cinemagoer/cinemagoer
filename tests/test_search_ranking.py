@@ -5,7 +5,13 @@ from contextlib import closing
 
 from imdb import Cinemagoer
 from imdb._exceptions import IMDbError
-from imdb.parser.s3.utils import scan_titles, title_soundex
+from imdb.parser.s3.utils import (
+    kind_score_spellings,
+    kind_spellings,
+    normalize_kind,
+    scan_titles,
+    title_soundex,
+)
 
 
 def test_exact_movie_title_ranks_before_aka_and_no_year_noise():
@@ -237,3 +243,70 @@ def test_reversed_person_name_query_ranks_the_intended_person_first(ia):
     assert normal_people[0]['name'] == 'Fred Astaire'
     assert reversed_people[0]['name'] == 'Fred Astaire'
     assert reversed_people[0].personID == normal_people[0].personID
+
+
+@pytest.mark.parametrize(
+    ('value', 'expected'),
+    [
+        ('tvMovie', 'tv movie'),
+        ('TVMOVIE', 'tv movie'),
+        ('tv movie', 'tv movie'),
+        ('video', 'video movie'),
+        ('tvPilot', 'tv pilot'),
+        ('tvSeries', 'tv series'),
+        (' Short ', 'short'),
+        ('movie', 'movie'),
+    ],
+)
+def test_normalize_kind_maps_raw_and_public_spellings(value, expected):
+    assert normalize_kind(value) == expected
+
+
+def test_kind_spellings_cover_values_stored_by_older_imports():
+    assert set(kind_spellings('tv movie')) == {'tv movie', 'tvMovie'}
+    assert set(kind_spellings('video')) == {'video movie', 'video'}
+    assert kind_score_spellings()['tvMovie'] == 5
+
+
+def test_raw_tv_movie_kind_ranks_like_its_public_spelling():
+    candidates = [
+        (1, {'title': 'The Matrix', 'kind': 'short', 'year': '1999'}),
+        (2, {'title': 'The Matrix', 'kind': 'tvMovie', 'year': '1999'}),
+        (3, {'title': 'The Matrix', 'kind': 'tv special', 'year': '1999'}),
+    ]
+
+    ranked = scan_titles(candidates, 'The Matrix')
+
+    assert [item[1][0] for item in ranked] == [2, 3, 1]
+
+
+@pytest.mark.parametrize('scheme', ['sqlite', 'sqlite+pysqlite'])
+def test_raw_stored_kinds_are_exposed_filtered_and_ranked_as_public(
+        dataset_db, scheme):
+    if scheme != 'sqlite':
+        pytest.importorskip('sqlalchemy')
+    uri = dataset_db(title_basics=[
+        {'tconst': 1, 'primaryTitle': 'Kindred', 'titleType': 'short',
+         'startYear': 2001},
+        {'tconst': 2, 'primaryTitle': 'Kindred', 'titleType': 'tvMovie',
+         'startYear': 2002},
+        {'tconst': 3, 'primaryTitle': 'Kindred', 'titleType': 'video',
+         'startYear': 2003},
+        {'tconst': 4, 'primaryTitle': 'Kindred', 'titleType': 'tv series',
+         'startYear': 2004},
+    ]).replace('sqlite:', scheme + ':', 1)
+
+    with Cinemagoer('s3', uri=uri) as ia:
+        found = ia.search_movie('Kindred')
+        assert [(m.movieID, m['kind']) for m in found[:2]] == [
+            ('0000002', 'tv movie'), ('0000004', 'tv series'),
+        ]
+        assert {m['kind'] for m in found} == {
+            'short', 'tv movie', 'video movie', 'tv series',
+        }
+        for requested in ('tv movie', 'tvMovie'):
+            only = ia.search_movie_advanced(
+                'Kindred', title_types=[requested]
+            )
+            assert [m.movieID for m in only] == ['0000002']
+        assert ia.get_movie('3')['kind'] == 'video movie'

@@ -40,8 +40,9 @@ from imdb.utils import (
 from .adapters import adapter_for_uri, search_candidate_limit
 from .utils import (
     DB_TRANSFORM,
-    KIND,
+    kind_spellings,
     name_soundexes,
+    normalize_kind,
     scan_names,
     scan_titles,
     title_soundex,
@@ -96,8 +97,6 @@ class IMDbS3AccessSystem(IMDbBase):
     """The class used to access IMDb's data through the s3 dataset."""
 
     accessSystem = 's3'
-
-    _KIND_REV = {v: k for k, v in KIND.items()}
 
     def get_movie_infoset(self):
         return ['main', 'plot', 'episodes']
@@ -165,6 +164,8 @@ class IMDbS3AccessSystem(IMDbBase):
 
     def _normalize_title_data(self, row_data):
         data = self._rename('title_basics', dict(row_data))
+        if data.get('kind'):
+            data['kind'] = normalize_kind(data['kind'])
         data['year'] = str(data.get('startYear') or '')
         if 'endYear' in data and data['endYear']:
             data['year'] += '-%s' % data['endYear']
@@ -438,16 +439,11 @@ class IMDbS3AccessSystem(IMDbBase):
                     normalized_title_types = [search_title_types]
                 else:
                     normalized_title_types = list(search_title_types)
+                # Current imports store public kinds, while older databases
+                # retain some raw IMDb dataset values: match every spelling.
                 normalized_types = []
                 for t in normalized_title_types:
-                    # Current imports store transformed public kinds, while
-                    # older databases may retain raw IMDb dataset values.
-                    # Accept either spelling against both schema variants.
-                    for candidate in (
-                        t,
-                        KIND.get(t, t),
-                        self._KIND_REV.get(t, t),
-                    ):
+                    for candidate in kind_spellings(t):
                         if candidate not in normalized_types:
                             normalized_types.append(candidate)
 

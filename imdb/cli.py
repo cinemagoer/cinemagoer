@@ -28,7 +28,7 @@ from argparse import (
 )
 
 from imdb import VERSION, IMDb, IMDbError
-from imdb.parser.s3.utils import KIND
+from imdb.parser.s3.utils import normalize_kind
 from imdb.utils import analyze_title
 
 DEFAULT_RESULT_SIZE = 20
@@ -42,7 +42,6 @@ DEFAULT_ORDER = {
     'rating': 'desc',
     'votes': 'desc',
 }
-_KIND_ALIASES = {kind.lower(): value for kind, value in KIND.items()}
 _ITEM_TYPE_ALIASES = {'title': 'movie', 'name': 'person'}
 
 
@@ -128,14 +127,6 @@ def parse_year_range(value):
     if not years:
         return None
     return min(years), max(years)
-
-
-def normalize_kind(value):
-    """Normalize a raw or public title kind."""
-    value = (value or '').strip()
-    return KIND.get(value) or _KIND_ALIASES.get(
-        value.lower(), value.lower()
-    )
 
 
 def has_movie_filters(args):

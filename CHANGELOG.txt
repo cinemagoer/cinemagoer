@@ -26,6 +26,10 @@
   - support explicit start-year and year-window bounds in advanced title
     searches as bounded SQL filters
 
+  - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
+    kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
+    imported by older releases, and rank and filter them by either spelling
+
   [general]
 
   - add ``--year``, ``--year-window``, ``--kind``, ``--genre``,

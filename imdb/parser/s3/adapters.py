@@ -13,6 +13,7 @@ from urllib.parse import unquote
 from imdb._exceptions import IMDbDataAccessError, IMDbError
 
 from ._uri import redact_uri_secrets
+from .utils import kind_score_spellings
 
 NO_SOUNDEX_TITLE_LIMIT = 100
 SEARCH_CANDIDATE_LIMIT = 1000
@@ -324,16 +325,14 @@ class SQLiteAdapter:
                         'LOWER(tb.primaryTitle) IN (%s)' % exact_placeholders
                 order = []
                 if kind_column is not None:
-                    order.append(
-                        'CASE tb."%s" '
-                        "WHEN 'movie' THEN 6 WHEN 'tv movie' THEN 5 "
-                        "WHEN 'tv series' THEN 4 "
-                        "WHEN 'tv mini series' THEN 4 "
-                        "WHEN 'tv special' THEN 3 "
-                        "WHEN 'tv short' THEN 2 "
-                        "WHEN 'short' THEN 1 WHEN 'video' THEN 1 "
-                        'ELSE 0 END DESC' % kind_column
-                    )
+                    # Kinds are code constants, never caller input.
+                    order.append('CASE tb."%s" %s ELSE 0 END DESC' % (
+                        kind_column,
+                        ' '.join(
+                            "WHEN '%s' THEN %d" % item
+                            for item in kind_score_spellings().items()
+                        ),
+                    ))
                 if 'startYear' in columns:
                     order.append(
                         "CASE WHEN tb.startYear IS NULL OR "

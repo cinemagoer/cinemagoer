@@ -70,11 +70,61 @@ def transf_bool(x):
 KIND = {
     'tvEpisode': 'episode',
     'tvMiniSeries': 'tv mini series',
+    'tvMovie': 'tv movie',
+    'tvPilot': 'tv pilot',
     'tvSeries': 'tv series',
     'tvShort': 'tv short',
     'tvSpecial': 'tv special',
+    'video': 'video movie',
     'videoGame': 'video game'
 }
+_KIND_LOWER = {raw.lower(): public for raw, public in KIND.items()}
+
+# Relevance weight of each public title kind; unlisted kinds weigh 0.
+KIND_SCORES = {
+    'movie': 6,
+    'tv movie': 5,
+    'tv series': 4,
+    'tv mini series': 4,
+    'tv special': 3,
+    'tv short': 2,
+    'short': 1,
+    'video movie': 1,
+}
+
+
+def normalize_kind(value):
+    """Return the public kind for a raw or public title kind.
+
+    Databases imported by older releases store some kinds with the raw
+    dataset spelling (``tvMovie``, ``video``), so the mapping is applied to
+    stored values as well as to user input.  Matching is case-insensitive.
+    """
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    return KIND.get(value) or _KIND_LOWER.get(value.lower(), value.lower())
+
+
+def kind_spellings(kind):
+    """Return every spelling a database may store for a title kind."""
+    public = normalize_kind(kind)
+    spellings = [public]
+    spellings.extend(
+        raw for raw, mapped in KIND.items() if mapped == public
+    )
+    if kind not in spellings:
+        spellings.append(kind)
+    return spellings
+
+
+def kind_score_spellings():
+    """Return :data:`KIND_SCORES` keyed by every stored spelling."""
+    scores = {}
+    for kind, score in KIND_SCORES.items():
+        for spelling in kind_spellings(kind):
+            scores[spelling] = score
+    return scores
 
 
 def transf_kind(x):
@@ -330,23 +380,11 @@ def scan_titles(titles_list, title, results=0, ro_threshold=RO_THRESHOLD):
     sm2.set_seq1(no_article_title.lower())
     resd = {}
 
-    kind_scores = {
-        'movie': 6,
-        'tv movie': 5,
-        'tv series': 4,
-        'tv mini series': 4,
-        'tv special': 3,
-        'tv short': 2,
-        'short': 1,
-        'video': 1,
-        'episode': 0,
-    }
-
     def _sort_score(t_data):
-        kind = t_data.get('kind')
+        kind = normalize_kind(t_data.get('kind'))
         year = t_data.get('year')
         return (
-            kind_scores.get(kind, 0),
+            KIND_SCORES.get(kind, 0),
             1 if year not in (None, '', 'None') else 0,
         )
 
@@ -355,7 +393,7 @@ def scan_titles(titles_list, title, results=0, ro_threshold=RO_THRESHOLD):
         ratios = [ratcliff(title, til, sm1) + 0.1,
                   ratcliff(no_article_title, strip_article(til), sm2)]
         ratio = max(ratios)
-        if t_data.get('kind') == 'episode':
+        if normalize_kind(t_data.get('kind')) == 'episode':
             ratio -= .2
         if ratio >= ro_threshold:
             if i in resd:

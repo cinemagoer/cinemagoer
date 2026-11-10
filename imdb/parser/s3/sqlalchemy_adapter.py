@@ -15,6 +15,7 @@ from imdb._exceptions import IMDbDataAccessError
 
 from ._uri import redact_uri_secrets
 from .adapters import NO_SOUNDEX_TITLE_LIMIT, SEARCH_CANDIDATE_LIMIT
+from .utils import kind_score_spellings
 
 
 class SQLAlchemyAdapter:
@@ -271,16 +272,7 @@ class SQLAlchemyAdapter:
                 exact_order = []
                 if kind_column is not None:
                     exact_order.append(sqlalchemy.case(
-                        {
-                            'movie': 6,
-                            'tv movie': 5,
-                            'tv series': 4,
-                            'tv mini series': 4,
-                            'tv special': 3,
-                            'tv short': 2,
-                            'short': 1,
-                            'video': 1,
-                        },
+                        kind_score_spellings(),
                         value=kind_column,
                         else_=0,
                     ).desc())

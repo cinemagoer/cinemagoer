@@ -11,6 +11,8 @@
     the destination on success: an existing database stays readable during
     the import and untouched when it fails, and the file is replaced as a
     whole instead of having its tables rebuilt in place
+  - add ``--titles`` and ``--episodes`` to ``s3-reduce`` to keep complete,
+    cross-referenced records for chosen titles in a reduced dataset
   - show coarse preflight and row-import percentages when
     ``s32cinemagoer.py --verbose`` is used
   - handle interrupt, termination, and hangup signals in ``s32cinemagoer.py``

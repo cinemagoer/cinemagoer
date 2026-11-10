@@ -32,10 +32,22 @@ Create reduced versions of .tsv.gz files in the partials/ directory.
 Options:
   -l, --lines N      Keep N lines from the head and N lines from the tail.
   -p, --percent P    Keep P percent (1-100) of lines, split between head and tail.
+  -t, --titles FILE  Also keep the titles listed in FILE and what they refer to.
+  -e, --episodes N   With --titles, keep N episodes of each listed series
+                     (default: 10).
   -h, --help         Show this help and exit.
 
 Default behavior (no options): keep the first 100 lines.
 The first line is always preserved.
+
+Rows selected by position are unrelated to each other: a kept title usually
+has none of its cast, ratings or episodes among the kept rows.  --titles adds
+complete records.  FILE lists one IMDb title id (tt0133093) per line; blank
+lines and text after # are ignored.  For each listed title the output also
+contains its ratings, alternative titles, crew and principals, the people
+they name, the titles those people are known for, the series of a listed
+episode and the first N episodes of a listed series.  It needs all seven
+dataset files and can be combined with the other options.
 EOF
 }
 
@@ -55,7 +67,7 @@ is_non_negative_int() {
     esac
 }
 
-OPTS="$(getopt -o l:p:h -l lines:,percent:,help -- "$@")" || {
+OPTS="$(getopt -o l:p:t:e:h -l lines:,percent:,titles:,episodes:,help -- "$@")" || {
     usage >&2
     exit 2
 }
@@ -64,6 +76,8 @@ eval set -- "$OPTS"
 HAS_LINES=0
 HAS_PERCENT=0
 PERCENT=""
+TITLES=""
+EPISODES="10"
 
 while true
 do
@@ -76,6 +90,14 @@ do
         -p|--percent)
             HAS_PERCENT=1
             PERCENT="$2"
+            shift 2
+            ;;
+        -t|--titles)
+            TITLES="$2"
+            shift 2
+            ;;
+        -e|--episodes)
+            EPISODES="$2"
             shift 2
             ;;
         -h|--help)
@@ -121,8 +143,18 @@ if [ "$MODE" = "percent" ] ; then
     fi
 fi
 
+if ! is_non_negative_int "$EPISODES" ; then
+    die "--episodes requires a non-negative integer"
+fi
+
 if [ "$#" -gt 1 ] ; then
     die "too many positional arguments"
+fi
+
+if [ "$TITLES" != "" ] ; then
+    [ -r "$TITLES" ] || die "cannot read the --titles file: $TITLES"
+    # Resolve it before changing directory.
+    TITLES="$(cd "$(dirname "$TITLES")" && pwd)/$(basename "$TITLES")"
 fi
 
 if [ "${1:-}" != "" ] ; then
@@ -130,6 +162,101 @@ if [ "${1:-}" != "" ] ; then
 fi
 
 mkdir -p partials
+
+WORK_DIR=""
+cleanup() {
+    if [ "$WORK_DIR" != "" ] ; then
+        rm -rf "$WORK_DIR"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Print the rows of dataset $1 whose first column is listed in file $2.
+rows_by_id() {
+    zcat "$1" | awk -F '\t' '
+        NR == FNR { wanted[$1]; next }
+        FNR > 1 && ($1 in wanted)
+    ' "$2" -
+}
+
+# Work out, in $WORK_DIR, the ids of every record the listed titles need:
+#   titles      listed titles, the series of listed episodes and the kept
+#               episodes of listed series: copied with all their records
+#   names       people named by those titles
+#   references  titles plus what the people are known for: only their
+#               basic data and ratings are copied
+select_records() {
+    for required in name.basics title.akas title.basics title.crew \
+            title.episode title.principals title.ratings
+    do
+        [ -e "${required}.tsv.gz" ] || \
+            die "--titles needs ${required}.tsv.gz in $(pwd)"
+    done
+    WORK_DIR="$(mktemp -d)"
+
+    sed -e 's/#.*//' -e 's/[[:space:]]//g' "$TITLES" | grep -v '^$' | \
+        sort -u > "$WORK_DIR/listed" || true
+    [ -s "$WORK_DIR/listed" ] || die "no title ids found in $TITLES"
+    if grep -v '^tt[0-9][0-9]*$' "$WORK_DIR/listed" > "$WORK_DIR/invalid" ; then
+        die "invalid title id in $TITLES: $(head -1 "$WORK_DIR/invalid")"
+    fi
+
+    zcat title.episode.tsv.gz | awk -F '\t' -v cap="$EPISODES" '
+        NR == FNR { listed[$1]; next }
+        FNR == 1 { next }
+        $1 in listed { print $2 }
+        ($2 in listed) && kept[$2] < cap { kept[$2]++; print $1 }
+    ' "$WORK_DIR/listed" - | cat - "$WORK_DIR/listed" | \
+        sort -u > "$WORK_DIR/titles"
+
+    {
+        zcat title.principals.tsv.gz | awk -F '\t' '
+            NR == FNR { titles[$1]; next }
+            FNR > 1 && ($1 in titles) { print $3 }
+        ' "$WORK_DIR/titles" -
+        zcat title.crew.tsv.gz | awk -F '\t' '
+            NR == FNR { titles[$1]; next }
+            FNR > 1 && ($1 in titles) {
+                count = split($2 "," $3, people, ",")
+                for (i = 1; i <= count; i++) {
+                    print people[i]
+                }
+            }
+        ' "$WORK_DIR/titles" -
+    } | grep '^nm' | sort -u > "$WORK_DIR/names" || true
+
+    zcat name.basics.tsv.gz | awk -F '\t' '
+        NR == FNR { names[$1]; next }
+        FNR > 1 && ($1 in names) {
+            count = split($6, known, ",")
+            for (i = 1; i <= count; i++) {
+                print known[i]
+            }
+        }
+    ' "$WORK_DIR/names" - | grep '^tt' | cat - "$WORK_DIR/titles" | \
+        sort -u > "$WORK_DIR/references" || true
+}
+
+# Print the complete records of dataset $1 selected by select_records.
+selected_rows() {
+    case "$1" in
+        name.basics.tsv.gz)
+            rows_by_id "$1" "$WORK_DIR/names"
+            ;;
+        title.basics.tsv.gz|title.ratings.tsv.gz)
+            rows_by_id "$1" "$WORK_DIR/references"
+            ;;
+        title.*.tsv.gz)
+            rows_by_id "$1" "$WORK_DIR/titles"
+            ;;
+    esac
+}
+
+if [ "$TITLES" != "" ] ; then
+    select_records
+fi
 
 for fname in *.tsv.gz
 do
@@ -198,6 +325,15 @@ do
             die "internal error: invalid mode ${MODE}"
             ;;
     esac
+
+    if [ "$TITLES" != "" ] ; then
+        # Append the selected records that the positional cut left out.
+        {
+            zcat "partials/${fname}"
+            selected_rows "${fname}"
+        } | awk '!seen[$0]++' | gzip -f - > "$WORK_DIR/merged.gz"
+        mv "$WORK_DIR/merged.gz" "partials/${fname}"
+    fi
 done
 
 if [ "${1:-}" != "" ] ; then

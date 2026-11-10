@@ -83,4 +83,48 @@ You can populate this database with :file:`s32cinemagoer.py` before running
 the test suite.
 
 
+Test databases
+--------------
+
+Without ``CINEMAGOER_S3_URI`` the suite reads :file:`tests/partial.db`, a small
+SQLite database imported from reduced dataset files. Prefer one of these, in
+this order, when a test needs data:
+
+#. Rows already in :file:`tests/partial.db`.
+#. A database built for the test with the ``dataset_db`` fixture of
+   :file:`tests/conftest.py`. It creates a complete, indexed schema from rows
+   given as dictionaries and computes the soundex columns, so a test states
+   only the data it is about::
+
+      def test_series_are_listed(dataset_db):
+          uri = dataset_db(title_basics=[
+              {'tconst': 1, 'primaryTitle': 'Kindred',
+               'titleType': 'tv series', 'startYear': 2004},
+          ])
+          with Cinemagoer('s3', uri=uri) as ia:
+              ...
+
+#. New rows in :file:`tests/partial.db`, for cases that need real dataset
+   records.
+
+:file:`bin/s3-reduce` creates the reduced dataset files. By default it keeps
+the first rows of each file; those rows are unrelated to each other, so a
+title kept that way usually has no cast, ratings, or episodes among the kept
+rows. Its ``--titles`` option adds complete records for chosen titles: their
+ratings, alternative titles, crew and principals, the people those name, the
+titles the people are known for, the series of a listed episode, and the
+first episodes of a listed series (``--episodes N``, 10 by default).
+
+:file:`tests/partial-titles.txt` lists the titles the fixture is meant to
+contain and why. To rebuild the fixture from a dataset download::
+
+   bin/s3-reduce --titles tests/partial-titles.txt /path/to/tsv.gz/files/
+   bin/s32cinemagoer.py /path/to/tsv.gz/files/partials/ \
+       sqlite:///tests/partial.db
+
+Ratings, vote counts, and the rows at the head of each file change between
+dataset snapshots, so tests that assert such values need to be reviewed after
+a rebuild.
+
+
 .. _pytest: https://pytest.org/

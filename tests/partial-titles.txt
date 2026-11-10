@@ -1,0 +1,35 @@
+# Titles that tests/partial.db should contain as complete records, in
+# addition to the rows s3-reduce keeps by position.  Regenerate with:
+#
+#   bin/s3-reduce --titles tests/partial-titles.txt /path/to/tsv.gz/files/
+#   bin/s32cinemagoer.py /path/to/tsv.gz/files/partials/ sqlite:///tests/partial.db
+#
+# One case per line; say what the title is there for.
+
+# Kinds
+tt0133093   # movie; well known, many alternative titles
+tt0411008   # tv series; namesakes of other kinds ("Lost")
+tt0185906   # tv mini series
+tt0067023   # tv movie (raw kind: tvMovie)
+tt0328832   # video movie (raw kind: video)
+tt2140553   # video game
+tt13623136  # tv special
+tt0064349   # tv short
+tt0000417   # short with many votes
+tt15258334  # tv pilot, the only one in the dataset
+
+# Series and episodes
+tt0389564   # tv series whose title has no soundex ("The 4400")
+tt0502803   # episode listed on its own: brings in its series
+tt0988824   # long-running series; only the first episodes are kept
+
+# Search and ranking
+tt0118799   # found through an alternative title ("La vita è bella")
+tt0211915   # accented primary title ("Amélie")
+tt0245429   # non-English original title ("Spirited Away")
+tt1602620   # "Amour", known as "Love": competes with titles named "Love"
+tt0045361   # two-letter title without soundex ("El")
+tt0068152   # title without letters ("$")
+
+# Missing data
+tt0055086   # movie without year, rating or runtime

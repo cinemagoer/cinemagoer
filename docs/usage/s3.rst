@@ -56,7 +56,9 @@ Then, follow these steps:
 
       s3-reduce /path/to/the/tsv.gz/files/
 
-   This writes smaller files under ``partials/`` in that directory.
+   This writes smaller files under ``partials/`` in that directory. Use
+   ``s3-reduce --titles FILE`` to also keep complete records (cast, ratings,
+   episodes) for the IMDb title ids listed in ``FILE``; see :ref:`testing`.
 
 PostgreSQL with Docker
 ----------------------

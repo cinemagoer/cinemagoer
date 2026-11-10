@@ -137,6 +137,8 @@ def test_get_command_closes_connection(monkeypatch, capsys):
         (('search', 'movie', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
         (('search', 'movie', 'Miss Jerry', '--first'), 'Title: Miss Jerry (1894)'),
         (('get', 'movie', 'tt0000009'), 'Title: Miss Jerry (1894)'),
+        (('get', 'movie', 'tt0389564'), 'Title: The 4400 (2004-2007)'),
+        (('get', 'movie', 'tt0502803'), 'Title: The 4400: Pilot: Part 2 (2004)'),
         (('get', 'person', 'nm0000001'), 'Name: Astaire, Fred'),
         (('search', 'title', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
         (('search', 'name', 'Fred Astaire', '-n', '1'), 'Astaire'),

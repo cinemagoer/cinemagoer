@@ -309,7 +309,7 @@ class Movie(_Container):
                     n += ' (%s)' % person.currentRole
                 nl.append(n)
             return joiner.join(nl)
-        s = 'Movie\n=====\nTitle: %s\n' % self.get('long imdb canonical title', '')
+        s = 'Movie\n=====\nTitle: %s\n' % self.get('long imdb title', '')
         kind = self.get('kind')
         if kind:
             s += 'Kind: %s.\n' % kind

@@ -102,8 +102,8 @@ New observations, not yet planned:
 - `s3-reduce --episodes N` keeps the first N episodes in file (id) order, not
   in season order: the fixture has 10 episodes of "The 4400" spread over
   seasons 1 and 2.
-- `Movie.summary()` uses the canonical title (`4400, The: Pilot: Part 2`)
-  while listings use the plain one.
+- `Person.summary()` still prints the canonical name (`Astaire, Fred`);
+  `Movie.summary()` was switched to the plain title on 2026-11-10.
 - Correction to 4.6: `docs/devel/test.rst` is current; the "older Makefile/tox
   setups" remark in `CLAUDE.md` is what is stale.
 

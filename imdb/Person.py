@@ -310,10 +310,10 @@ class Person(_Container):
             s += 'Biography: %s\n' % bio[0]
         director = self.get('director')
         if director:
-            d_list = [x.get('long imdb canonical title', '') for x in director[:3]]
+            d_list = [x.get('long imdb title', '') for x in director[:3]]
             s += 'Last movies directed: %s.\n' % '; '.join(d_list)
         act = self.get('actor') or self.get('actress')
         if act:
-            a_list = [x.get('long imdb canonical title', '') for x in act[:5]]
+            a_list = [x.get('long imdb title', '') for x in act[:5]]
             s += 'Last movies acted: %s.\n' % '; '.join(a_list)
         return s

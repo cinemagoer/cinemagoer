@@ -267,6 +267,25 @@ def title_soundex(title):
     return soundex(title)
 
 
+def title_spellings(titles):
+    """Return common capitalizations of the given titles, without duplicates.
+
+    Titles that have no soundex ("The 4400", "$") can only be looked up
+    through the title index, which is case-sensitive; trying the usual
+    capitalizations finds them however the query was typed.
+    """
+    spellings = []
+    for title in titles:
+        if not title:
+            continue
+        for spelling in (
+                title, title.title(), title[:1].upper() + title[1:],
+                title.lower(), title.upper()):
+            if spelling not in spellings:
+                spellings.append(spelling)
+    return spellings
+
+
 def name_soundexes(name):
     """Return three soundex codes for the given name.
     :param name: person name
@@ -300,6 +319,8 @@ def ratcliff(s1, s2, sm):
     :rtype: float"""
     s1len = len(s1)
     s2len = len(s2)
+    if not s1len or not s2len:
+        return 0.0
     if s1len < s2len:
         threshold = float(s1len) / s2len
     else:
@@ -356,7 +377,8 @@ def scan_names(name_list, name, results=0, ro_threshold=RO_THRESHOLD):
 def strip_article(title):
     no_article_title = canonicalTitle(title)
     t2s = no_article_title.split(', ')
-    if t2s[-1].lower() in _unicodeArticles:
+    # A title that is nothing but an article ("El", "Les") keeps it.
+    if len(t2s) > 1 and t2s[-1].lower() in _unicodeArticles:
         no_article_title = ', '.join(t2s[:-1])
     return no_article_title
 

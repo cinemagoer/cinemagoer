@@ -42,6 +42,9 @@
   - report a title found through an alternative title under its own
     ``title``, with the matching alternative title as its ``akas`` entry;
     the CLI listing shows it as ``Title (year) [aka Matched title]``
+  - find titles that have no soundex, such as "The 4400" or "$", whatever
+    the capitalization of the query, and fix a crash when searching for a
+    title that is only an article ("El", "Les")
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

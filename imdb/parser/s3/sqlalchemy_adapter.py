@@ -228,14 +228,17 @@ class SQLAlchemyAdapter:
     def search_titles(self, soundex, search_title, year=None, year_window=0,
                       episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
-                      exact_titles=(), filters=None):
+                      exact_titles=(), filters=None, title_spellings=()):
         search_filters = filters or {}
+        # Without a soundex only indexed, case-sensitive equality is
+        # affordable, so the caller supplies the spellings to try.
+        spellings = list(title_spellings) or [search_title]
         tb = self._table('title_basics')
         title_soundex = self._column(tb, 't_soundex')
         if soundex is None:
             conditions = [
                 title_soundex.is_(None),
-                self._column(tb, 'primaryTitle') == search_title,
+                self._column(tb, 'primaryTitle').in_(spellings),
             ]
         else:
             conditions = [title_soundex == soundex]
@@ -341,7 +344,7 @@ class SQLAlchemyAdapter:
         if soundex is None:
             aka_conditions = [
                 aka_soundex.is_(None),
-                self._column(ta, 'title') == search_title,
+                self._column(ta, 'title').in_(spellings),
             ]
         else:
             aka_conditions = [aka_soundex == soundex]

@@ -522,3 +522,40 @@ def test_advanced_search_filters_before_the_limit_and_sorts(
 
     # 'Kindred Spirits' is a fuzzy match whose rank is not under test.
     assert [m.movieID for m in found if m.movieID != '0000005'] == expected
+
+
+@pytest.mark.parametrize('scheme', ['sqlite', 'sqlite+pysqlite'])
+@pytest.mark.parametrize('query', ['the 4400', 'THE 4400', 'The 4400', '4400'])
+def test_titles_without_soundex_are_found_in_any_capitalization(
+        dataset_db, scheme, query):
+    if scheme != 'sqlite':
+        pytest.importorskip('sqlalchemy')
+    uri = dataset_db(
+        title_basics=[
+            {'tconst': 1, 'primaryTitle': 'The 4400',
+             'titleType': 'tv series', 'startYear': 2004},
+            {'tconst': 2, 'primaryTitle': '4400', 'startYear': 2021},
+            {'tconst': 3, 'primaryTitle': '4401', 'startYear': 2000},
+        ],
+        title_akas=[{'titleId': 3, 'ordering': 1, 'title': 'The 4400'}],
+    ).replace('sqlite:', scheme + ':', 1)
+
+    with Cinemagoer('s3', uri=uri) as ia:
+        found = [m.movieID for m in ia.search_movie(query)]
+
+    # With no votes to compare, the movie precedes the series.
+    expected = ['0000002'] if query == '4400' else ['0000003', '0000001']
+    assert found == expected
+
+
+@pytest.mark.parametrize('query', ['El', 'el', 'Les'])
+def test_titles_that_are_only_an_article_can_be_searched(dataset_db, query):
+    uri = dataset_db(title_basics=[
+        {'tconst': 1, 'primaryTitle': 'El', 'startYear': 1953},
+        {'tconst': 2, 'primaryTitle': 'Les', 'startYear': 1953},
+    ])
+
+    with Cinemagoer('s3', uri=uri) as ia:
+        found = ia.search_movie(query)
+
+    assert [m['title'].lower() for m in found] == [query.lower()]

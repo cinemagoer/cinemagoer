@@ -257,8 +257,12 @@ class SQLiteAdapter:
     def search_titles(self, soundex, search_title, year=None, year_window=0,
                       episodes=False, adult=None, title_types=None,
                       candidate_limit=SEARCH_CANDIDATE_LIMIT,
-                      exact_titles=(), filters=None):
+                      exact_titles=(), filters=None, title_spellings=()):
         filters = filters or {}
+        # Without a soundex only indexed, case-sensitive equality is
+        # affordable, so the caller supplies the spellings to try.
+        spellings = list(title_spellings) or [search_title]
+        spelling_placeholders = ', '.join('?' for _ in spellings)
         columns = self.column_names('title_basics')
         kind_column = None
         if 'titleType' in columns:
@@ -273,9 +277,9 @@ class SQLiteAdapter:
         if soundex is None:
             conditions = [
                 'tb.t_soundex IS NULL',
-                'tb.primaryTitle = ?',
+                'tb.primaryTitle IN (%s)' % spelling_placeholders,
             ]
-            parameters = [search_title]
+            parameters = list(spellings)
         else:
             conditions = ['tb.t_soundex = ?']
             parameters = [soundex]
@@ -385,8 +389,11 @@ class SQLiteAdapter:
             rows = []
 
         if soundex is None:
-            aka_conditions = ['ta.t_soundex IS NULL', 'ta.title = ?']
-            aka_parameters = [search_title]
+            aka_conditions = [
+                'ta.t_soundex IS NULL',
+                'ta.title IN (%s)' % spelling_placeholders,
+            ]
+            aka_parameters = list(spellings)
         else:
             aka_conditions = ['ta.t_soundex = ?']
             aka_parameters = [soundex]

@@ -50,6 +50,7 @@ from .utils import (
     sort_titles,
     title_matches,
     title_soundex,
+    title_spellings,
 )
 
 
@@ -466,6 +467,7 @@ class IMDbS3AccessSystem(IMDbBase):
                 candidate_limit=candidate_limit,
                 exact_titles=exact_titles,
                 filters=filters,
+                title_spellings=title_spellings(exact_titles),
             )
             title_rows = [
                 (

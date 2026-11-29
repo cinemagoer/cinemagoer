@@ -20,7 +20,7 @@ def test_search_and_get_person(ia):
     assert fetched['name'] == 'Fred Astaire'
     assert fetched['first name'] == 'Fred'
     assert fetched['last name'] == 'Astaire'
-    assert fetched['primary profession'] == 'actor,miscellaneous,producer'
+    assert fetched['primary profession'] == ['actor', 'miscellaneous', 'producer']
     assert len(fetched['known for']) == 4
     assert all(
         isinstance(movie.movieID, str) and len(movie.movieID) >= 7
@@ -154,6 +154,22 @@ def test_get_movie_returns_cross_referenced_record(ia):
     assert movie['rating'] > 8
     assert movie['votes'] > 2_000_000
     assert any(aka['title'] == 'Matrix' for aka in movie['akas'])
+
+
+def test_get_movie_principal_categories_use_spaces(ia):
+    movie = ia.get_movie('0133093')
+
+    assert [person.personID for person in movie['casting director']] == ['0278139', '0938441']
+    assert [person.personID for person in movie['production designer']] == ['0665517']
+    assert not any('_' in key for key in movie.keys())
+
+
+def test_primary_profession_is_a_list_with_spaces(ia):
+    person = ia.get_person('0000003')
+    assert person['primary profession'] == ['actress', 'music department', 'producer']
+
+    found = ia.search_person('Fred Astaire', results=1)[0]
+    assert found['primary profession'] == ['actor', 'miscellaneous', 'producer']
 
 
 def test_get_movie_omits_missing_year_rating_runtime_and_genres(ia):

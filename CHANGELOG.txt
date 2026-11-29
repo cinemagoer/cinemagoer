@@ -54,6 +54,12 @@
   - show a title without a year as ``Title (????)`` instead of
     ``Title (None)``, and omit ``genres`` for titles that have none instead
     of returning a list with an empty string
+  - spell principal categories with spaces in retrieved movies, as the
+    other keys are: ``casting director``, ``production designer``,
+    ``archive footage``, and ``archive sound`` replace their underscore forms
+  - return ``primary profession`` as a list, with professions spelled with
+    spaces (``['actress', 'music department']``), in person retrieval and
+    search results
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

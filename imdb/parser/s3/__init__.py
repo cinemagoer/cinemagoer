@@ -69,6 +69,11 @@ def split_array(text):
     return text.split(sep)
 
 
+def public_job(text):
+    """Return a dataset job word (``casting_director``) with spaces."""
+    return text.replace('_', ' ')
+
+
 def split_characters(text):
     """Return one role name or an ordered list of role names."""
     if not isinstance(text, str) or ' / ' not in text:
@@ -185,6 +190,17 @@ class IMDbS3AccessSystem(IMDbBase):
         self._clean(data, ('startYear', 'endYear', 'movieID', 't_soundex'))
         return data
 
+    def _normalize_person_data(self, row_data):
+        """Return the public form of a name_basics row."""
+        data = self._rename('name_basics', dict(row_data))
+        professions = data.get('primary profession')
+        if isinstance(professions, str):
+            data['primary profession'] = [
+                public_job(profession)
+                for profession in split_array(professions) if profession
+            ]
+        return data
+
     def _aka_data(self, row):
         """Return the public form of a title_akas row."""
         data = self._rename('title_akas', dict(row))
@@ -217,7 +233,7 @@ class IMDbS3AccessSystem(IMDbBase):
         if personID in persons_cache:
             return persons_cache[personID]
         person = self._adapter.get_row('name_basics', 'nconst', personID) or {}
-        data = self._rename('name_basics', person)
+        data = self._normalize_person_data(person)
         movies = []
         for movieID in split_array(data.get('known for') or ''):
             if not movieID:
@@ -287,6 +303,8 @@ class IMDbS3AccessSystem(IMDbBase):
                 continue
             if category in ('actor', 'actress', 'self'):
                 category = 'cast'
+            else:
+                category = public_job(category)
             roles.setdefault(category, []).append(movie_row)
         for role in roles:
             roles[role].sort(key=itemgetter('ordering'))
@@ -582,7 +600,7 @@ class IMDbS3AccessSystem(IMDbBase):
         )
         found = [
             (row['nconst'], self._clean(
-                self._rename('name_basics', dict(row)),
+                self._normalize_person_data(row),
                 ('ns_soundex', 'sn_soundex', 's_soundex', 'personID'),
             ))
             for row in found

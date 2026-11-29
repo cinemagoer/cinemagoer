@@ -162,6 +162,9 @@ def test_get_movie_principal_categories_use_spaces(ia):
     assert [person.personID for person in movie['casting director']] == ['0278139', '0938441']
     assert [person.personID for person in movie['production designer']] == ['0665517']
     assert not any('_' in key for key in movie.keys())
+    # The underscore spellings of earlier releases still work as aliases.
+    assert movie['casting_director'] == movie['casting director']
+    assert movie.get('production_designer') == movie['production designer']
 
 
 def test_primary_profession_is_a_list_with_spaces(ia):

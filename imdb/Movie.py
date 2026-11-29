@@ -78,7 +78,12 @@ class Movie(_Container):
         'episodes number': 'number of episodes',
         'faq': 'faqs',
         'technical': 'tech',
-        'frequently asked questions': 'faqs'
+        'frequently asked questions': 'faqs',
+        # Underscore spellings returned by the S3 backend up to 2026.08.20.
+        'casting_director': 'casting director',
+        'production_designer': 'production designer',
+        'archive_footage': 'archive footage',
+        'archive_sound': 'archive sound',
     }
 
     keys_tomodify_list = (

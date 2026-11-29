@@ -180,8 +180,10 @@ class IMDbS3AccessSystem(IMDbBase):
             # SQLite stores booleans as integers.
             data['adult'] = bool(data['adult'])
         data['year'] = str(data.get('startYear') or '')
-        if 'endYear' in data and data['endYear']:
-            data['year'] += '-%s' % data['endYear']
+        end_year = data.get('endYear')
+        # A series that ended in the year it started shows that year alone.
+        if end_year and end_year != data.get('startYear'):
+            data['year'] += '-%s' % end_year
         genres = data.get('genres') or ''
         # split_array('') is [''], not an empty list.
         data['genres'] = split_array(genres.lower()) if genres else []

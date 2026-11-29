@@ -122,7 +122,7 @@ def test_get_rejects_invalid_imdb_id_inputs(ia, getter, value):
     [
         ('0133093', 'movie', 'The Matrix (1999)'),
         ('0389564', 'tv series', 'The 4400 (2004-2007)'),
-        ('0185906', 'tv mini series', 'Band of Brothers (2001-2001)'),
+        ('0185906', 'tv mini series', 'Band of Brothers (2001)'),
         ('0067023', 'tv movie', 'Duel (1971)'),
         ('0328832', 'video movie', 'The Animatrix (2003)'),
         ('2140553', 'video game', 'The Last of Us (2013)'),
@@ -170,6 +170,16 @@ def test_primary_profession_is_a_list_with_spaces(ia):
 
     found = ia.search_person('Fred Astaire', results=1)[0]
     assert found['primary profession'] == ['actor', 'miscellaneous', 'producer']
+
+
+def test_series_ended_in_its_start_year_shows_one_year(ia):
+    movie = ia.get_movie('0071033')
+
+    assert movie['kind'] == 'tv series'
+    assert movie['year'] == '1974'
+    assert movie['long imdb title'] == 'Planet of the Apes (1974)'
+    found = [item for item in ia.search_movie('Planet of the Apes', results=20) if item.movieID == '0071033']
+    assert found and found[0]['year'] == '1974'
 
 
 def test_get_movie_omits_missing_year_rating_runtime_and_genres(ia):

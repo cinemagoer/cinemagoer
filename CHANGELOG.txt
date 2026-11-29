@@ -60,6 +60,8 @@
   - return ``primary profession`` as a list, with professions spelled with
     spaces (``['actress', 'music department']``), in person retrieval and
     search results
+  - show a single year for a series that ended in the year it started:
+    ``Band of Brothers (2001)`` instead of ``Band of Brothers (2001-2001)``
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

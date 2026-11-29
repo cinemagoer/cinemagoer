@@ -62,6 +62,9 @@
     search results
   - show a single year for a series that ended in the year it started:
     ``Band of Brothers (2001)`` instead of ``Band of Brothers (2001-2001)``
+  - add ``episode of``, ``seasonNr``, and ``episodeNr`` to episode search
+    results, so they are listed with their series
+    (``The 4400: Carrier (2005)``), with one batched lookup per result page
   - expose ``tvMovie``, ``video``, and ``tvPilot`` titles with the public
     kinds ``tv movie``, ``video movie``, and ``tv pilot``, also for databases
     imported by older releases, and rank and filter them by either spelling

@@ -560,13 +560,47 @@ class IMDbS3AccessSystem(IMDbBase):
                 if primary_title:
                     data['title'] = primary_title
                 data['akas'] = [aka]
-            return [item[1] for item in ranked]
+            found = [item[1] for item in ranked]
+            self._add_episode_parents(found)
+            return found
 
         if search_year is not None:
             found = _search(search_title, search_year, search_window)
             if found or not fallback:
                 return found
         return _search(search_title)
+
+    def _add_episode_parents(self, found):
+        """Add ``episode of`` and episode numbers to episode results.
+
+        *found* is a list of ``(movie id, data)`` pairs, changed in place
+        with one batched lookup per table for the whole result page.
+        """
+        episode_ids = [
+            movie_id for movie_id, data in found
+            if data.get('kind') == 'episode'
+        ]
+        if not episode_ids:
+            return
+        episodes = self._adapter.get_episodes(episode_ids)
+        parents = self._adapter.get_titles(
+            row['parentTconst'] for row in episodes.values()
+        )
+        for movie_id, data in found:
+            episode = episodes.get(movie_id)
+            if not episode:
+                continue
+            episode = self._rename('title_episode', dict(episode))
+            parent_id = episode.pop('parentTconst', None)
+            if parent_id in parents:
+                data['episode of'] = Movie(
+                    movieID=self._normalize_movieID(parent_id),
+                    data=self._normalize_title_data(parents[parent_id]),
+                    accessSystem=self.accessSystem,
+                )
+            self._clean(episode, ('movieID',))
+            for key, value in episode.items():
+                data.setdefault(key, value)
 
     def _search_movie_advanced(self, title=None, adult=None, results=None, sort=None,
                                sort_dir=None, title_types=None, year=None,

@@ -148,15 +148,15 @@ class SQLAlchemyAdapter:
             )
         )
 
-    def get_titles(self, movie_ids):
-        """Return title rows keyed by title id for the given movie ids."""
+    def _rows_by_tconst(self, table_name, movie_ids):
+        """Return the rows of *table_name* keyed by their ``tconst`` value."""
         ids = sorted({
             int(movie_id) for movie_id in movie_ids
             if movie_id is not None
         })
-        if not ids or not self.table_exists('title_basics'):
+        if not ids or not self.table_exists(table_name):
             return {}
-        table = self._table('title_basics')
+        table = self._table(table_name)
         found = {}
         # Stay below the bound-parameter limit of every supported dialect.
         for start in range(0, len(ids), 900):
@@ -168,25 +168,17 @@ class SQLAlchemyAdapter:
             found.update((row['tconst'], row) for row in rows)
         return found
 
+    def get_titles(self, movie_ids):
+        """Return title rows keyed by title id for the given movie ids."""
+        return self._rows_by_tconst('title_basics', movie_ids)
+
     def get_ratings(self, movie_ids):
         """Return rating rows keyed by title id for the given movie ids."""
-        ids = sorted({
-            int(movie_id) for movie_id in movie_ids
-            if movie_id is not None
-        })
-        if not ids or not self.table_exists('title_ratings'):
-            return {}
-        table = self._table('title_ratings')
-        found = {}
-        # Stay below the bound-parameter limit of every supported dialect.
-        for start in range(0, len(ids), 900):
-            rows = self._fetchall(
-                sqlalchemy.select(table).where(
-                    self._column(table, 'tconst').in_(ids[start:start + 900])
-                )
-            )
-            found.update((row['tconst'], row) for row in rows)
-        return found
+        return self._rows_by_tconst('title_ratings', movie_ids)
+
+    def get_episodes(self, movie_ids):
+        """Return title_episode rows keyed by episode id."""
+        return self._rows_by_tconst('title_episode', movie_ids)
 
     def episode_rows(self, parent_id):
         te = self._table('title_episode')

@@ -119,3 +119,13 @@ def test_listed_series_keeps_episodes_with_complete_records(ia):
     assert fetched['episode of']['title'] == 'The 4400'
     assert fetched['cast'][0]['name'] == 'Joel Gretsch'
     assert fetched['rating'] > 0
+
+
+def test_search_episode_results_link_to_their_series(ia):
+    episode = next(item for item in ia.search_episode('Carrier', results=5) if item.movieID == '0502798')
+
+    assert episode['kind'] == 'episode'
+    assert episode['episode of'].movieID == '0389564'
+    assert episode['episode of']['title'] == 'The 4400'
+    assert (episode['seasonNr'], episode['episodeNr']) == (2, 7)
+    assert episode['long imdb title'] == 'The 4400: Carrier (2005)'

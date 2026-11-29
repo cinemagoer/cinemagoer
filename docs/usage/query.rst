@@ -19,6 +19,9 @@ Method descriptions:
   to searching for titles of TV series episodes. Best results are expected
   when searching for just the title of the episode, *without* the title
   of the TV series.
+  Episode results carry ``episode of`` (a Movie with the series' basic
+  information), ``seasonNr`` and ``episodeNr``, as ``get_movie()`` does, so
+  their ``long imdb title`` reads ``The Series: The Episode (2005)``.
 
 ``search_movie_advanced(title=None, adult=None, results=None, sort=None, sort_dir=None, title_types=None, year=None, year_window=0, genres=None, min_rating=None, max_rating=None, min_votes=None, max_votes=None, min_runtime=None, max_runtime=None)``
   Adds filters and sorting to a title search.

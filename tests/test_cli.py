@@ -154,6 +154,7 @@ def test_get_command_closes_connection(monkeypatch, capsys):
         (('get', 'title', 'tt0000009'), 'Title: Miss Jerry (1894)'),
         (('get', 'name', 'nm0000001'), 'Name: Fred Astaire'),
         (('search', 'short', 'Carmencita', '-n', '1'), 'short Carmencita'),
+        (('search', 'episode', 'Carrier', '-n', '1'), 'episode The 4400: Carrier (2005)'),
         (('search', 'MOVIE', 'Miss Jerry', '-n', '1'), 'Miss Jerry (1894)'),
         (('get', 'tvshow', 'tt0000009'), 'Title: Miss Jerry (1894)'),
     ],

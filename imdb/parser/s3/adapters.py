@@ -166,46 +166,38 @@ class SQLiteAdapter:
             (value,),
         )
 
-    def get_titles(self, movie_ids):
-        """Return title rows keyed by title id for the given movie ids."""
+    def _rows_by_tconst(self, table, movie_ids):
+        """Return the rows of *table* keyed by their ``tconst`` value."""
         ids = sorted({
             int(movie_id) for movie_id in movie_ids
             if movie_id is not None
         })
-        if not ids or not self.table_exists('title_basics'):
+        if not ids or not self.table_exists(table):
             return {}
-        titles = {}
-        for start in range(0, len(ids), 900):
-            chunk = ids[start:start + 900]
-            placeholders = ', '.join('?' for _ in chunk)
-            rows = self._fetchall(
-                'SELECT * FROM title_basics WHERE tconst IN (%s)'
-                % placeholders,
-                chunk,
-            )
-            titles.update((row['tconst'], row) for row in rows)
-        return titles
-
-    def get_ratings(self, movie_ids):
-        """Return rating rows keyed by title id for the given movie ids."""
-        ids = sorted({
-            int(movie_id) for movie_id in movie_ids
-            if movie_id is not None
-        })
-        if not ids or not self.table_exists('title_ratings'):
-            return {}
-        ratings = {}
+        found = {}
         # Stay below SQLite's default limit on bound variables.
         for start in range(0, len(ids), 900):
             chunk = ids[start:start + 900]
             placeholders = ', '.join('?' for _ in chunk)
             rows = self._fetchall(
-                'SELECT * FROM title_ratings WHERE tconst IN (%s)'
-                % placeholders,
+                'SELECT * FROM %s WHERE tconst IN (%s)'
+                % (table, placeholders),
                 chunk,
             )
-            ratings.update((row['tconst'], row) for row in rows)
-        return ratings
+            found.update((row['tconst'], row) for row in rows)
+        return found
+
+    def get_titles(self, movie_ids):
+        """Return title rows keyed by title id for the given movie ids."""
+        return self._rows_by_tconst('title_basics', movie_ids)
+
+    def get_ratings(self, movie_ids):
+        """Return rating rows keyed by title id for the given movie ids."""
+        return self._rows_by_tconst('title_ratings', movie_ids)
+
+    def get_episodes(self, movie_ids):
+        """Return title_episode rows keyed by episode id."""
+        return self._rows_by_tconst('title_episode', movie_ids)
 
     def episode_rows(self, parent_id):
         title_columns = [

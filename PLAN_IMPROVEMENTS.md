@@ -15,7 +15,7 @@ Statements are marked where they are not direct observations:
 
 ## 1. Status on 2026-11-29
 
-Checks at `9826d8d`: `uv run pytest` 342 passed, 1 skipped; coverage 77%;
+Checks at `2414d9e`: `uv run pytest` 342 passed, 1 skipped; coverage 77%;
 Ruff clean; Sphinx `-W` clean; sdist and wheel verified with
 `tools/verify_distributions.py`. Search and retrieval changes were also
 checked on a full 2026-11-10 SQLite database, on both adapters.
@@ -32,11 +32,11 @@ checked on a full 2026-11-10 SQLite database, on both adapters.
 | Fixture tooling and rebuild | `459466b`, `3b76624` | `s3-reduce --titles`, `tests/partial-titles.txt` |
 | Titles without soundex; README | `48495b4` | Any capitalization; crash on article-only queries fixed |
 | Plain titles and names in summaries | `6808d53`, `1c7fc54` | `summary(canonical=True)`, CLI `--canonical` |
-| Principal categories with spaces | `65e275e`, `f561610` | `casting director`, …; underscore forms kept as `Movie` key aliases |
-| `primary profession` as a list | `65e275e` | Values with spaces; incompatible, noted in `CHANGELOG.txt` |
-| Same-year series show one year | `db05556` | `Band of Brothers (2001)` |
-| `episode of` in episode search results | `3d1df27` | One batched lookup per result page (`get_episodes` in both adapters) |
-| `in` resolves key aliases | `9826d8d` | All four containers |
+| Principal categories with spaces | `990ea92`, `448218f` | `casting director`, …; underscore forms kept as `Movie` key aliases |
+| `primary profession` as a list | `990ea92` | Values with spaces; incompatible, noted in `CHANGELOG.txt` |
+| Same-year series show one year | `bfa61fa` | `Band of Brothers (2001)` |
+| `episode of` in episode search results | `f18f0fe` | One batched lookup per result page (`get_episodes` in both adapters) |
+| `in` resolves key aliases | `2414d9e` | All four containers |
 
 (Commit hashes are abbreviated; check `git log` if history is rewritten.)
 

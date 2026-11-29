@@ -12,10 +12,6 @@ programs.
    (``sqlite:///cinemagoer.db``). Other SQLAlchemy-supported databases require
    the ``sqlalchemy`` extra and a suitable database driver. See :ref:`s3`.
 
-.. warning::
-
-   This document is far from complete: the code is the final documentation! ;-)
-
 
 .. toctree::
    :maxdepth: 2

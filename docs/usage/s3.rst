@@ -203,5 +203,5 @@ adapters. Their database exists only for the lifetime of that adapter and is
 never written to the filesystem.
 
 
-.. _datasets: https://www.imdb.com/interfaces/
+.. _datasets: https://data.imdb.com/non-commercial-datasets/
 .. _SQLAlchemy: https://www.sqlalchemy.org/

@@ -1,7 +1,7 @@
 [project]
 name = "cinemagoer"
 version = "2026.11.29"
-description = "Retrieve data from IMDb."
+description = "Query a local database of IMDb non-commercial datasets."
 readme = "README.rst"
 
 authors = [

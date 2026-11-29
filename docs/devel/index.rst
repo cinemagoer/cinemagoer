@@ -1,17 +1,17 @@
 Development
 ===========
 
-If you intend to do development on the Cinemagoer package, it's recommended
-that you create a virtual environment for it. For example::
+The project is managed with `uv`_. From the top-level directory (where
+:file:`pyproject.toml` resides), create the locked development environment,
+which installs Cinemagoer in editable mode, and compile the translation
+catalogs::
 
-   python -m venv ~/.virtualenvs/cinemagoer
-   . ~/.virtualenvs/cinemagoer/bin/activate
+   uv sync --locked --group dev
+   uv run python rebuildmo.py
 
-In the virtual environment, install Cinemagoer in editable mode. In the top
-level directory of the project (where the :file:`pyproject.toml` file resides),
-run::
+See :ref:`testing` for the test suite and the quality checks.
 
-      pip install -e .
+.. _uv: https://docs.astral.sh/uv/
 
 
 .. packages

@@ -57,8 +57,8 @@ Important areas:
 versions, dependencies, Ruff, pytest, coverage, and tox. Sphinx dependencies
 and its tox command are declared there; project-specific Sphinx settings live
 in `docs/conf.py`. The GitHub Actions workflow is the source of truth for what
-CI actually runs. Some prose in `docs/devel/test.rst` still describes older
-Makefile/tox setups; do not copy those stale commands into new guidance.
+CI actually runs; `docs/devel/test.rst` and `docs/devel/release.rst` describe
+the current check and release commands.
 
 Set up the locked development environment with:
 
@@ -87,12 +87,13 @@ uv run tox
 uv build
 ```
 
-The current CI test matrix covers Python 3.10 through 3.14. The tox environment
-list in `pyproject.toml` covers Python 3.10 through 3.13 plus style and docs, so
-tox is not a substitute for checking the Python 3.14 CI job. Ruff uses a
-79-character project line length; tests override it to 119 via
-`tests/ruff.toml`. Do not perform broad formatting or modernization unrelated
-to the task.
+The CI test matrix and the tox environment list in `pyproject.toml` both cover
+Python 3.10 through 3.14; tox adds coverage, style, and docs environments.
+Both install only the `test` group, so they run without SQLAlchemy and skip
+its adapter tests: run `uv run pytest` in the `dev` environment to cover
+them. Ruff uses a 79-character project line length; tests override it to 119
+via `tests/ruff.toml`. Do not perform broad formatting or modernization
+unrelated to the task.
 
 ## Implementation conventions
 
@@ -118,7 +119,8 @@ to the task.
 - Search changes should retain exact-title/year, AKA, reversed-name, filtering,
   ranking, and result-limit behavior. Add targeted regression tests for ranking
   or normalization changes.
-- The current backend only implements movie and person search/get. Standalone
+- The current backend implements title (including series and episode) and
+  person search/get, and series episode lists. Standalone
   character behavior is intentionally documented by an `xfail`; do not turn
   that into a silent pass or broaden backend scope accidentally.
 - Follow the existing GPL v2-or-later licensing and copyright-header style in
@@ -139,7 +141,8 @@ to the task.
   boundaries or adapter selection; also exercise a real non-SQLite dialect
   with its DBAPI driver when changing SQLAlchemy support.
 - Do not run `s32cinemagoer.py` against an existing database without explicit
-  user authorization: importing rebuilds (and therefore drops) its tables.
+  user authorization: a SQLite import replaces the database file, and other
+  dialects have their tables dropped and rebuilt.
 - Avoid tests that require network access or the live IMDb website. The library
   is designed around already-downloaded datasets.
 - Match tests to the change: container behavior in `test_in_operator.py` and
@@ -167,7 +170,10 @@ to the task.
   the source checkout.
 - Add meaningful user-visible fixes and features to `CHANGELOG.txt` when the
   task calls for release-facing documentation.
-- For a version change, keep `imdb/version.py`, `pyproject.toml`, and
-  `docs/conf.py` aligned, then run `uv lock` so the local project entry in
-  `uv.lock` is refreshed. Do not perform tagging, publishing, uploads, or other
-  release actions unless explicitly requested.
+- For a version change, keep `imdb/version.py` and `pyproject.toml` aligned
+  (`docs/conf.py` reads the installed distribution's version), then refresh
+  the local project entry in `uv.lock` with `uv lock`. If the local `uv` is
+  older than the one that wrote the lock and rewrites unrelated parts of it
+  (its `revision` or dependency markers), keep only the project version
+  change and confirm with `uv sync --locked`. Do not perform tagging,
+  publishing, uploads, or other release actions unless explicitly requested.

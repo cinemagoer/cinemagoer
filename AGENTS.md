@@ -1,19 +1,3 @@
-<!-- CODEGRAPH_START -->
-## CodeGraph
-
-This repository is indexed in `.codegraph/`. Before using text search or
-opening source files to locate or understand code, run:
-
-```bash
-codegraph explore "<symbols or question>"
-```
-
-Prefer the equivalent `codegraph_explore` MCP tool when it is available. Its
-output includes current, line-numbered source and call paths, including dynamic
-dispatch that text search can miss. Use `rg` or direct file reads afterward for
-configuration, prose, data files, or details CodeGraph did not return.
-<!-- CODEGRAPH_END -->
-
 # Repository guidance
 
 ## Scope and generated files

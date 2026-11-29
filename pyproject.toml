@@ -1,6 +1,6 @@
 [project]
 name = "cinemagoer"
-version = "2026.11.03"
+version = "2026.11.29"
 description = "Retrieve data from IMDb."
 readme = "README.rst"
 

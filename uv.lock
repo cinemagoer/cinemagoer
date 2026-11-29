@@ -196,7 +196,7 @@ wheels = [
 
 [[package]]
 name = "cinemagoer"
-version = "2026.11.03"
+version = "2026.11.29"
 source = { editable = "." }
 
 [package.optional-dependencies]

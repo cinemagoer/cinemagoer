@@ -1628,6 +1628,10 @@ class _Container:
     def __contains__(self, key):
         raise NotImplementedError('override this method')
 
+    def _contains_key(self, key):
+        """Return true if *key*, or the key it is an alias of, is stored."""
+        return key in self.data or self.keys_alias.get(key) in self.data
+
     def append_item(self, key, item):
         """The item is appended to the list identified by the given key."""
         self.data.setdefault(key, []).append(item)

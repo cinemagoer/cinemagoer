@@ -60,7 +60,9 @@
     forms, which remain available as key aliases
   - return ``primary profession`` as a list, with professions spelled with
     spaces (``['actress', 'music department']``), in person retrieval and
-    search results
+    search results. This is an incompatible change: code that split the
+    former comma-separated string, or looked for underscore spellings such
+    as ``music_department`` in it, must be updated
   - show a single year for a series that ended in the year it started:
     ``Band of Brothers (2001)`` instead of ``Band of Brothers (2001-2001)``
   - add ``episode of``, ``seasonNr``, and ``episodeNr`` to episode search
@@ -72,6 +74,9 @@
 
   [general]
 
+  - resolve key aliases in the ``in`` operator of Movie, Person, Character,
+    and Company objects, as item access and ``get()`` already did:
+    ``'directors' in movie`` is true when ``director`` is present
   - stop decorating long titles: TV series are no longer quoted, episodes are
     written as ``The Series: An Episode (2005)``, and the ``(TV)``, ``(V)``,
     ``(mini)``, and ``(VG)`` suffixes are gone; use the ``kind`` key to tell

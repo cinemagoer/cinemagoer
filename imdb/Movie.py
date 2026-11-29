@@ -270,7 +270,7 @@ class Movie(_Container):
                 if item.isSame(c):
                     return True
         elif isinstance(item, str):
-            return item in self.data
+            return self._contains_key(item)
         return False
 
     def __deepcopy__(self, memo):

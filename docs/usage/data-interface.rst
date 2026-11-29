@@ -109,7 +109,7 @@ available on a movie get operation:
    <Movie id:0133093[s3] title:_The Matrix (1999)_>
    >>> movie.current_info
    []
-   >>> 'genres' in movie
+   >>> 'director' in movie
    False
 
 Once an object is retrieved (through a get or a search), its data can be
@@ -126,6 +126,13 @@ the ``main`` infoset:
    ['main']
    >>> 'cast' in movie
    True
+
+Key aliases, listed in each class's ``keys_alias`` dictionary, work with
+item access, ``get()``, and ``in``: ``movie['directors']`` returns
+``movie['director']``, and ``'directors' in movie`` is true when
+``director`` is present. The underscore spellings of principal categories
+returned by earlier releases, such as ``casting_director``, are aliases of
+the current keys.
 
 Only data present in IMDb non-commercial datasets is available through
 the S3 access system. Legacy infosets like trivia, quotes, goofs,

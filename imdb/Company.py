@@ -136,7 +136,7 @@ class Company(_Container):
                 if item.isSame(m):
                     return True
         elif isinstance(item, str):
-            return item in self.data
+            return self._contains_key(item)
         return False
 
     def isSameName(self, other):
